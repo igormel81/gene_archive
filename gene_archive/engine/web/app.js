@@ -3485,7 +3485,8 @@
       if (e.key === 'Escape' && !panel.hidden) { e.preventDefault(); e.stopPropagation(); close(true); }
     });
     document.querySelector('.search').addEventListener('focusout', function (e) {
-      if (!e.currentTarget.contains(e.relatedTarget)) close(false);
+      // Safari can blur the input without focusing the tapped result. Let its click finish.
+      if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) close(false);
     });
     document.addEventListener('click', function (e) { if (!e.target.closest('.search')) close(false); });
   }
