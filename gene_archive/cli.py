@@ -127,6 +127,7 @@ def cmd_import(args):
     if tree.exists() and not args.force:
         sys.exit(m(f"{tree} exists (use --force to overwrite)", f"{tree} уже есть (перезаписать: --force)"))
     data, warnings = ged_import.import_gedcom_with_warnings(args.gedcom, root=args.root)
+    media_files = list(dict.fromkeys(data.pop("_media_files")))
     data = {"$schema": SCHEMAS + "family_tree.schema.json", **data}
     dest.mkdir(parents=True, exist_ok=True)
     (dest / "sources").mkdir(exist_ok=True)
@@ -136,6 +137,13 @@ def cmd_import(args):
         (dest / "site.json").write_text(json.dumps({"$schema": SCHEMAS + "site.schema.json", "title": title, "languages": [args.lang] + [x for x in ("en", "ru") if x != args.lang][:1],
                                                     "comments": False}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     write_agent_rules(dest, args.lang)
+    if args.json:
+        print(json.dumps({
+            "people": len(data["people"]), "families": len(data["families"]),
+            "sources": len(data["sources"]), "media_files_to_copy": media_files,
+            "warnings": warnings,
+        }, ensure_ascii=False, indent=2))
+        return
     for w in warnings:
         print(m("warning: ", "предупреждение: ") + w)
     print(m(f"{len(data['people'])} people, {len(data['families'])} families, {len(data['sources'])} sources → {tree}",
@@ -417,6 +425,7 @@ def main(argv=None):
     s.add_argument("--root", help=m("root person (GEDCOM id like @I12@)", "главный человек (номер в GEDCOM, например @I12@)"))
     s.add_argument("--lang", default="ru" if m("en", "ru") == "ru" else "en", choices=["ru", "en", "ro", "uk"])
     s.add_argument("--force", action="store_true")
+    s.add_argument("--json", action="store_true", help=m("print the import report as JSON", "вывести отчёт об импорте в JSON"))
     s.set_defaults(fn=cmd_import)
     s = sub.add_parser("validate", help=m("check the data", "проверить данные"))
     s.add_argument("folder", nargs="?", default=".")

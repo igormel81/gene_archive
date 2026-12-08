@@ -1,0 +1,32 @@
+0 HEAD
+1 SOUR Fictional compatibility fixture
+1 GEDC
+2 VERS 5.5.1
+1 CHAR UTF-8
+0 @A@ INDI
+1 NAME Robin /Aster/
+1 NAME Robin /Vale/
+1 FAMS @M1@
+1 FAMS @M2@
+1 BIRT
+2 SOUR @REGISTER@
+3 PAGE 12
+0 @B@ INDI
+1 NAME Kim /Vale/
+0 @C@ INDI
+1 NAME Alex /Reed/
+0 @D@ INDI
+1 NAME Pat /Aster/
+1 FAMC @M2@
+0 @M1@ FAM
+1 HUSB @A@
+1 WIFE @B@
+0 @M2@ FAM
+1 WIFE @C@
+0 @REGISTER@ SOUR
+1 TITL Village register
+1 OBJE @SCAN@
+0 @SCAN@ OBJE
+1 FILE register/page-12.jpg
+1 FILE register/page-13.jpg
+0 TRLR

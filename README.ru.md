@@ -216,7 +216,7 @@ gene build my-family              # сайт — в папке my-family/_site
 | Команда | Что делает |
 |---|---|
 | `gene init <папка> [--lang ru\|en\|ro] [--example]` | новый сайт (или копия примера) |
-| `gene import tree.ged <папка> [--root @I12@]` | новый сайт из GEDCOM |
+| `gene import tree.ged <папка> [--root @I12@] [--json]` | новый сайт из GEDCOM. Флаг `--json` выводит число людей, семей и источников, список медиафайлов для копирования и предупреждения |
 | `gene validate [папка]` | ошибки и предупреждения в данных |
 | `gene build [папка] [-o куда] [--base-url адрес]` | собрать сайт |
 | `gene bundle my-family -o site.zip [--base-url URL]` | упаковать свежую сборку сайта для статического хостинга |
