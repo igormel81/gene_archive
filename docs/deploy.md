@@ -12,6 +12,10 @@ online depends on whether you want comments from relatives.
 | PIN-protected private archive | no | yes |
 | `site.json` | `"comments": false` | `"comments": true` |
 
+## Upload a ZIP
+
+Build a fresh site with `gene bundle my-family -o site.zip --base-url https://example.org/family/`. Upload the ZIP to a host that accepts ZIP deployments, or extract it in the public directory. The root contains index.html. Choose a new output filename for each export. Comments, the editor and PIN protection require the server. Review custom HTML and media before publishing.
+
 ## Before you publish: privacy
 
 - The built site hides living people, but **your `family_tree.json` does not**. Never publish

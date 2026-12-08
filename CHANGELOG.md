@@ -1,6 +1,9 @@
 # Changelog / История изменений
 
-## Unreleased
+## 0.9.0 — 2026-12-08
+
+- Build a static hosting ZIP with `gene bundle my-family -o site.zip`. The archive contains the freshly generated site with index.html at its root. A document excluded from publication but still copied at its recorded path stops the export.
+- Описание движка доступно на 20 языках. Добавлена команда для передачи готового сайта хостингу.
 
 - Person cards show a «Candidates» section (`candidates`: person or name, level, arguments for and
   against, sources); a branch made only of candidates is marked «≈» in the sidebar.

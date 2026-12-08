@@ -4,6 +4,7 @@
   gene import tree.ged <folder>    new site from a GEDCOM file (MyHeritage, Gramps, Ancestry, Geni…)
   gene validate <folder>           check family_tree.json and site.json
   gene build <folder> [-o out]     build the static site into <folder>/_site
+  gene bundle <folder> -o site.zip   pack a fresh public build for static hosting
   gene serve <folder>              build, then serve the site with comments on http://127.0.0.1:8111
   gene serve <folder> --editor     … and the online editor at /edit/ (accounts: gene users)
   gene users <folder> add NAME [--role admin|editor] | invite NAME | list | role NAME ROLE | disable NAME | enable NAME | passwd NAME
@@ -174,6 +175,15 @@ def run_build(folder, out=None, base_url=None):
 
 def cmd_build(args):
     run_build(args.folder, args.out, args.base_url)
+
+
+def cmd_bundle(args):
+    from .build import BuildError
+    from .bundle import bundle
+    try:
+        print(bundle(args.folder, args.out, args.base_url))
+    except (BuildError, OSError) as exc:
+        sys.exit(str(exc))
 
 
 def cmd_serve(args):
@@ -416,6 +426,11 @@ def main(argv=None):
     s.add_argument("-o", "--out")
     s.add_argument("--base-url", help=m("public address of the site, overrides site.json", "адрес сайта, вместо base_url из site.json"))
     s.set_defaults(fn=cmd_build)
+    s = sub.add_parser("bundle", help=m("pack the public site into a ZIP", "упаковать публичный сайт в ZIP"))
+    s.add_argument("folder", nargs="?", default=".")
+    s.add_argument("-o", "--out", required=True)
+    s.add_argument("--base-url", help=m("public site address", "публичный адрес сайта"))
+    s.set_defaults(fn=cmd_bundle)
     s = sub.add_parser("serve", help=m("build and serve with comments", "собрать и запустить с комментариями"))
     s.add_argument("folder", nargs="?", default=".")
     s.add_argument("-o", "--out")

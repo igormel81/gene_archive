@@ -17,6 +17,8 @@
 **[Документация](#документация)** ·
 **[English version](README.md)**
 
+[Описание движка на 20 языках](https://github.com/igormel81/gene_archive/blob/main/docs/about.md)
+
 </div>
 
 Сканы в коробке из-под обуви, даты в бабушкиной тетради, древо на MyHeritage, истории, которые
@@ -217,6 +219,7 @@ gene build my-family              # сайт — в папке my-family/_site
 | `gene import tree.ged <папка> [--root @I12@]` | новый сайт из GEDCOM |
 | `gene validate [папка]` | ошибки и предупреждения в данных |
 | `gene build [папка] [-o куда] [--base-url адрес]` | собрать сайт |
+| `gene bundle my-family -o site.zip [--base-url URL]` | упаковать свежую сборку сайта для статического хостинга |
 | `gene serve [папка] [--pin 1234] [--moderate]` | собрать и запустить с комментариями |
 | `gene serve <папка> --editor` | … и онлайн-редактор на `/edit/` |
 | `gene users <папка> add ИМЯ [--role admin] \| invite \| list \| role \| disable \| passwd` | пользователи редактора |
