@@ -446,6 +446,35 @@ class ValidatorTests(unittest.TestCase):
 
 
 class CliTests(unittest.TestCase):
+    def test_remarriage_and_multipage_source_report(self):
+        from gene_archive.cli import main as cli
+        from gene_archive.ged_export import build
+
+        fixture = Path(__file__).parent / "fixtures/gedcom/remarriage.ged"
+        with tempfile.TemporaryDirectory() as tmp:
+            output = io.StringIO()
+            with redirect_stdout(output):
+                cli(["import", str(fixture), tmp, "--json"])
+            report = json.loads(output.getvalue())
+            tree = json.loads((Path(tmp) / "family_tree.json").read_text())
+        self.assertNotIn("_media_files", tree)
+        self.assertEqual((report["people"], report["families"], report["sources"]), (4, 2, 3))
+        self.assertEqual(report["media_files_to_copy"], ["register/page-12.jpg", "register/page-13.jpg"])
+        self.assertIn("Robin Vale", tree["people"][0]["aliases"])
+        self.assertEqual(tree["people"][0]["birth"]["source_ids"], ["S1", "S2", "S3"])
+        for archive in (tree, import_gedcom(build(tree))):
+            first, second = archive["families"]
+            self.assertEqual(set(first["partners"]), {"I1", "I2"})
+            self.assertEqual(set(second["partners"]), {"I1", "I3"})
+            self.assertEqual(second["children"], ["I4"])
+            self.assertEqual(set(archive["people"][0]["birth"]["source_ids"]), {"S1", "S2", "S3"})
+
+    def test_unresolved_family_links_name_record_and_line(self):
+        warnings = []
+        import_gedcom(HEAD_55 + "0 @A@ INDI\n1 FAMS @missing@\n1 FAMC @gone@\n", warnings=warnings)
+        for tag, ref in [("FAMS", "@missing@"), ("FAMC", "@gone@")]:
+            self.assertTrue(any("@A@ line " in w and f"{tag} {ref}" in w for w in warnings))
+
     def test_cli_writes_and_refuses_overwrite(self):
         with tempfile.TemporaryDirectory() as tmp:
             ged = Path(tmp) / "tree.ged"

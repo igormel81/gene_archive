@@ -332,10 +332,11 @@ class Importer:
         self.source_id = {r.xref: f"S{i}" for i, r in enumerate(self.sour, 1) if r.xref}
         self.sources: list[dict] = []
         self.extra_sources: list[dict] = []     # inline citations and media files
-        self.media_by_key: dict[str, str] = {}  # OBJE xref or file path -> source id
+        self.media_by_key: dict[tuple[str | None, str], str] = {}  # object and file -> source id
         self.inline_by_text: dict[str, str] = {}
         self.source_media: dict[str, list[str]] = {}  # SOUR id -> media source ids
         self.files_to_copy: list[str] = []
+        self.media_origins: dict[str, str] = {}
         head = next((r for r in records if r.tag == "HEAD"), None)
         if head:
             gedc = head.first("GEDC")
@@ -354,6 +355,7 @@ class Importer:
         for child in node.children:
             if child.tag not in known and child.tag not in IGNORED_TAGS:
                 self.unknown[f"{node.tag}.{child.tag}"] += 1
+                self.warn(f"Line {child.line}: unsupported {node.tag}.{child.tag} skipped")
 
     def note_text(self, node: Node) -> str:
         """Text of a NOTE/SNOTE node, resolving shared ``@N1@`` notes."""
@@ -418,16 +420,12 @@ class Importer:
             if target is None:
                 self.warn(f"Media object {ptr} referenced on line {obje.line} does not exist")
                 continue
-            key = ptr or None
-            if key and key in self.media_by_key:
-                ids.append(self.media_by_key[key])
-                continue
             title = target.sub_text("TITL")
             for file_node in target.all("FILE"):
                 path = file_node.text().strip()
                 if not path:
                     continue
-                file_key = key or path
+                file_key = (ptr, path)
                 if file_key in self.media_by_key:
                     ids.append(self.media_by_key[file_key])
                     continue
@@ -438,13 +436,16 @@ class Importer:
                     record["url"] = path
                 else:
                     record["file"] = "sources/" + _basename(path)
+                    previous = self.media_origins.setdefault(record["file"], path)
+                    if previous != path:
+                        self.warn(f"Line {file_node.line}: {previous!r} and {path!r} map to "
+                                  f"{record['file']!r}; give the files distinct names before importing")
                     self.files_to_copy.append(path)
                 record.update({"locator": "", "scope": "; ".join(self.notes_of(target))})
                 sid = self.new_source(record)
                 self.media_by_key[file_key] = sid
                 ids.append(sid)
-                break   # one source per media object; further FILEs are alternative formats
-        return ids
+        return _unique(ids)
 
     # ---- events
 
@@ -658,7 +659,7 @@ class Importer:
         value = value.strip()
         return f"{given} {value}".strip() if " " not in value else value
 
-    def family(self, rec: Node, fid: str, adopted: set[tuple[str, str]], child_of: dict) -> dict:
+    def family(self, rec: Node, fid: str, adopted: set[tuple[str, str]], child_of: dict, partners_by_family: dict) -> dict:
         who = f"{fid} ({rec.xref})"
         partners = []
         for tag in ("HUSB", "WIFE"):
@@ -668,11 +669,12 @@ class Importer:
                     partners.append(pid)
                 elif node.pointer:
                     self.warn(f"{who}: {tag} {node.pointer} does not exist; skipped")
+        partners = _unique(partners + partners_by_family.get(rec.xref, []))
         children, adopted_children = [], []
         child_nodes = rec.all("CHIL")
         # Children listed only on the INDI side (FAMC) are added as well.
         listed = {n.pointer for n in child_nodes}
-        extra = [x for x, fams in child_of.items() if rec.xref in fams and x not in listed]
+        extra = [x for x in child_of.get(rec.xref, []) if x not in listed]
         for ptr in [n.pointer for n in child_nodes] + extra:
             pid = self.person_id.get(ptr or "")
             if not pid:
@@ -734,17 +736,24 @@ class Importer:
         # Adoption is recorded on the child's FAMC link (PEDI adopted/foster).
         adopted: set[tuple[str, str]] = set()
         child_of: dict[str, list[str]] = {}
+        partners_by_family: dict[str, list[str]] = {}
         for rec in self.indi:
-            for famc in rec.all("FAMC"):
-                if not famc.pointer:
+            for link in rec.all("FAMS", "FAMC"):
+                fid = link.pointer
+                if not fid:
                     continue
-                pedi = famc.sub_text("PEDI").lower()
-                if pedi in ("adopted", "foster"):
-                    adopted.add((rec.xref, famc.pointer))
-                child_of.setdefault(rec.xref, []).append(famc.pointer)
+                if fid not in self.family_id:
+                    self.warn(f"{rec.xref} line {link.line}: {link.tag} {fid} does not exist; skipped")
+                    continue
+                if link.tag == "FAMS":
+                    partners_by_family.setdefault(fid, []).append(self.person_id.get(rec.xref))
+                else:
+                    child_of.setdefault(fid, []).append(rec.xref)
+                    if link.sub_text("PEDI").lower() in ("adopted", "foster"):
+                        adopted.add((rec.xref, fid))
         people = [self.person(rec, self.person_id.get(rec.xref, f"I{i}"))
                   for i, rec in enumerate(self.indi, 1)]
-        families = [self.family(rec, self.family_id.get(rec.xref, f"F{i}"), adopted, child_of)
+        families = [self.family(rec, self.family_id.get(rec.xref, f"F{i}"), adopted, child_of, partners_by_family)
                     for i, rec in enumerate(self.fams, 1)]
         self._check_single_biological_family(families)
         root_id = self._root(root, people)

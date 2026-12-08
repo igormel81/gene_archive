@@ -1,0 +1,24 @@
+name: "GEDCOM compatibility / Совместимость GEDCOM"
+description: "Check an export from your genealogy application / Проверить экспорт из вашей программы"
+body:
+  - type: input
+    id: program
+    attributes:
+      label: "Application and version / Программа и версия"
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: "GEDCOM version and export settings / Версия GEDCOM и параметры экспорта"
+  - type: textarea
+    id: sample
+    attributes:
+      label: "Fictional example / Вымышленный пример"
+      description: "Export a fictional family and attach the GEDCOM as a ZIP. / Экспортируйте вымышленную семью и приложите GEDCOM в ZIP."
+  - type: textarea
+    id: result
+    attributes:
+      label: "Expected and imported relationships, citations and media / Какие связи, ссылки и файлы ожидались и что перенеслось"
+    validations:
+      required: true

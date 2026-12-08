@@ -216,7 +216,7 @@ More ready-made requests and the rules for reviewing the agent's work:
 | Command | What it does |
 |---|---|
 | `gene init <folder> [--lang ru\|en\|ro] [--example]` | a new site (or a copy of the demo) |
-| `gene import tree.ged <folder> [--root @I12@]` | a new site from GEDCOM |
+| `gene import tree.ged <folder> [--root @I12@] [--json]` | create a site from GEDCOM. Use `--json` for counts, media files to copy and import warnings |
 | `gene validate [folder]` | errors and warnings in the data |
 | `gene build [folder] [-o out] [--base-url URL]` | build the static site |
 | `gene bundle my-family -o site.zip [--base-url URL]` | package the freshly built site for static hosting |
