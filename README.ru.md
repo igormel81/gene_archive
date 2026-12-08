@@ -17,7 +17,7 @@
 **[Документация](#документация)** ·
 **[English version](README.md)**
 
-[Описание движка на 20 языках](https://github.com/igormel81/gene_archive/blob/main/docs/about.md)
+[Описание движка на 20 языках](https://github.com/igormel81/gene_archive/blob/main/docs/about.md) · [Дорожная карта](docs/roadmap.ru.md)
 
 </div>
 
