@@ -92,6 +92,7 @@
   }
   function plural(n, one, few, many) {
     if (LOCALE.plural === 'one_other') return n === 1 ? one : few;
+    if (LOCALE.plural === 'fr') return n <= 1 ? one : few;
     if (LOCALE.plural === 'ro') return n === 1 ? one : (n === 0 || (n % 100 >= 2 && n % 100 <= 19) ? few : many);
     var m10 = n % 10, m100 = n % 100;
     if (m10 === 1 && m100 !== 11) return one;
@@ -1158,6 +1159,28 @@
       return cousin + (r ? ', cu ' + r + (r === 1 ? ' generație' : ' generații') + (up > down ? ' mai sus' : ' mai jos') : '');
     }
     function name(lang, up, down, sex, half, parentSex) {
+      if (lang === 'es' || lang === 'fr') {
+        var es = lang === 'es';
+        function term(m, f) { return sex === 'M' ? m : sex === 'F' ? f : m + ' / ' + f; }
+        if (!down) {
+          if (up === 1) return es ? term('padre', 'madre') : term('père', 'mère');
+          if (up === 2) return es ? term('abuelo', 'abuela') : term('grand-père', 'grand-mère');
+          return (es ? 'ascendiente · ' : 'ascendant · ') + up + (es ? ' generaciones' : ' générations');
+        }
+        if (!up) {
+          if (down === 1) return es ? term('hijo', 'hija') : term('fils', 'fille');
+          if (down === 2) return es ? term('nieto', 'nieta') : term('petit-fils', 'petite-fille');
+          return (es ? 'descendiente · ' : 'descendant · ') + down + (es ? ' generaciones' : ' générations');
+        }
+        if (up === 1 && down === 1) {
+          if (half) return es ? term('medio hermano', 'media hermana') : term('demi-frère', 'demi-sœur');
+          return es ? term('hermano', 'hermana') : term('frère', 'sœur');
+        }
+        if (up === 2 && down === 1) return es ? term('tío', 'tía') : term('oncle', 'tante');
+        if (up === 1 && down === 2) return es ? term('sobrino', 'sobrina') : term('neveu', 'nièce');
+        if (up === 2 && down === 2) return es ? term('primo hermano', 'prima hermana') : term('cousin germain', 'cousine germaine');
+        return (es ? 'antepasado común' : 'ancêtre commun') + ' (↑ ' + up + ', ↓ ' + down + ')';
+      }
       return (lang === 'en' ? en : lang === 'ro' ? ro : ru)(up, down, sex, half, parentSex);
     }
     return { relation: relation, step: step, name: name };
@@ -1279,6 +1302,25 @@
       ['death.place', T('Место смерти')], ['display_name', T('Имя')], ['other', T('Другое')]].map(function (o) { return el('option', { value: o[0], text: o[1] }); }));
     var value = el('input', { type: 'text', maxlength: '500', placeholder: T('Как правильно (например, 12.03.1899)') });
     var note = el('textarea', { maxlength: '4000', placeholder: T('Откуда это известно? Документ, рассказ, фотография…') });
+    var source = el('select', { 'aria-label': T('Документ') }, el('option', { value: '', text: T('Документ') }));
+    personSources(P[personId]).forEach(function (id) {
+      source.appendChild(el('option', { value: id, text: id + ' · ' + S[id].title }));
+    });
+    function position(label) {
+      return el('input', { type: 'number', min: '1', max: '999999', placeholder: T(label), 'aria-label': T(label) });
+    }
+    var page = position('Страница'), line = position('Строка');
+    var evidence = el('div', { hidden: true }, page, line);
+    source.addEventListener('change', function () { evidence.hidden = !source.value; });
+    var original = el('a', { hidden: true, target: '_blank', rel: 'noopener', text: T('Оригинал') });
+    function updateLink() {
+      var record = S[source.value];
+      var path = record && (record.file || record.url);
+      original.hidden = !path;
+      if (path) original.href = path + (/\.pdf$/i.test(path) && page.value ? '#page=' + page.value : '');
+    }
+    source.addEventListener('change', updateLink);
+    page.addEventListener('input', updateLink);
     var name = el('input', { type: 'text', maxlength: '80', placeholder: T('Ваше имя (например, тётя Анна)'), required: true, value: store('gene-author') || '' });
     var trap = el('input', { type: 'text', name: 'website', class: 'hp', tabindex: '-1', autocomplete: 'off', 'aria-hidden': 'true' });
     var status = el('span', { class: 'status' });
@@ -1288,12 +1330,12 @@
       if (!name.value.trim() || !(value.value.trim() || note.value.trim())) { status.className = 'status err'; status.textContent = T('Укажите имя и исправление.'); return; }
       btn.disabled = true; status.className = 'status'; status.textContent = T('Отправляю…');
       fetch(ROOT + 'api/proposals', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Gene-Client': '1' },
-        body: JSON.stringify({ target: personId, field: fieldSel.value, value: value.value, note: note.value, author: name.value, website: trap.value }) })
+        body: JSON.stringify({ target: personId, source_id: source.value, page: source.value ? page.value : '', line: source.value ? line.value : '', field: fieldSel.value, value: value.value, note: note.value, author: name.value, website: trap.value }) })
         .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || T('Ошибка ') + r.status); return j; }); })
         .then(function () { store('gene-author', name.value.trim()); value.value = ''; note.value = ''; status.textContent = T('Спасибо! Исправление ушло составителю архива.'); })
         .catch(function (err) { status.className = 'status err'; status.textContent = err.message || T('Не удалось отправить. Проверьте интернет и попробуйте ещё раз.'); })
         .then(function () { btn.disabled = false; });
-    } }, fieldSel, value, note, name, trap, el('div', { class: 'row' }, status, btn));
+    } }, fieldSel, value, source.options.length > 1 ? source : null, evidence, original, note, name, trap, el('div', { class: 'row' }, status, btn));
     return el('details', { class: 'propose', hidden: !canPropose }, el('summary', { text: T('Предложить исправление') }), form);
   }
   function groupComments() {
@@ -3419,7 +3461,7 @@
         out.appendChild(el('li', { class: 'sr-group', text: g[1] + (list.length > 6 ? ' · ' + list.length : '') }));
         list.slice(0, 6).forEach(function (d) {
           var snip = d.kind === 'person' && d.t.indexOf(' ' + Search.stem(q.split(/\s+/)[0])) >= 0 ? null : Search.snippet(d, q);
-          out.appendChild(el('li', null, el('button', { onclick: function () { go(d); } },
+          out.appendChild(el('li', null, el('button', { 'data-search-kind': d.kind, onclick: function () { go(d); } },
             d.title, d.sub ? el('small', { text: d.sub }) : null, snip ? el('small', { class: 'sr-snip' }, snip) : null)));
         });
       });
@@ -3443,7 +3485,8 @@
       if (e.key === 'Escape' && !panel.hidden) { e.preventDefault(); e.stopPropagation(); close(true); }
     });
     document.querySelector('.search').addEventListener('focusout', function (e) {
-      if (!e.currentTarget.contains(e.relatedTarget)) close(false);
+      // Safari can blur the input without focusing the tapped result. Let its click finish.
+      if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) close(false);
     });
     document.addEventListener('click', function (e) { if (!e.target.closest('.search')) close(false); });
   }

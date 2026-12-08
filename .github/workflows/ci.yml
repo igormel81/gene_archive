@@ -38,6 +38,28 @@ jobs:
           gene restore backup.tar.gz restored-site
           test -f restored-site/_site/index.html
 
+      - uses: actions/checkout@v4
+        if: matrix.python == '3.13'
+        with:
+          ref: v0.9.0
+          path: compatibility/previous
+      - name: Restore archives created by 0.9.0
+        if: matrix.python == '3.13'
+        run: python tests/integration/check_upgrade.py compatibility/previous
+      - uses: actions/checkout@v4
+        if: matrix.python == '3.13'
+        with:
+          repository: D-Jeffrey/gedcom-samples
+          ref: 74040285d9e764d25d25c2f66ad1da710eeb391c
+          path: compatibility/gedcom
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /basic.ged
+            /famous family trees/fictional characters/*.ged
+      - name: Import Legacy, Gramps and Family Tree Maker examples
+        if: matrix.python == '3.13'
+        run: python tests/integration/check_gedcom_exports.py compatibility/gedcom
+
   browsers:
     name: Browser checks (Chromium, WebKit)
     runs-on: ubuntu-latest

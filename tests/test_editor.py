@@ -322,7 +322,8 @@ class EditorServer(unittest.TestCase):
 
     def test_proposals(self):
         client = {"X-Gene-Client": "1", "Content-Type": "application/json"}
-        good = {"target": "I4", "field": "birth.date", "value": "1861", "note": "baptism", "author": "Aunt Anna"}
+        good = {"target": "I4", "field": "birth.date", "value": "1861", "note": "baptism", "author": "Aunt Anna",
+                "source_id": "S1", "page": "12", "line": "3"}
         self.assertEqual(self.request("POST", "/api/proposals", good, client)[0], 201)
         self.assertEqual(self.request("POST", "/api/proposals", dict(good, field="notes"), client)[0], 400)
         self.assertEqual(self.request("POST", "/api/proposals", dict(good, author=""), client)[0], 400)
@@ -330,8 +331,21 @@ class EditorServer(unittest.TestCase):
         _, a = self.login("igor", "admin-password-1")
         items = json.loads(self.request("GET", "/edit/api/proposals", headers=a)[2])
         self.assertTrue(any(p["value"] == "1861" and p["status"] == "new" for p in items))
-        pid = next(p["id"] for p in items if p["value"] == "1861")
-        self.assertEqual(self.request("POST", "/edit/api/proposal", {"id": pid, "status": "rejected", "note": "no"}, a)[0], 200)
+        item = next(p for p in items if p["value"] == "1861")
+        self.assertEqual((item["source_id"], item["page"], item["line"]), ("S1", "12", "3"))
+        pid = item["id"]
+        data = json.loads(self.request("GET", "/edit/api/data", headers=a)[2])
+        base = next(p for p in data["people"] if p["id"] == "I4")
+        record = dict(base, birth={**base.get("birth", {}), "date": "1861"})
+        result = self.request("POST", "/edit/api/save", {"kind": "people", "record": record, "base": base,
+                                                        "proposal": pid, "reason": "Baptism register"}, a)
+        self.assertEqual(result[0], 200, result[2])
+        _, second = self.login("anna", "editor-password-1")
+        archive = json.loads(self.request("GET", "/edit/api/data", headers=second)[2])
+        change = archive["corrections"][-1]
+        self.assertEqual(change["source_ids"], ["S1"])
+        self.assertIn("S1 · p. 12 · ℓ 3", change["reason"])
+
 
 
 class EditorTranslations(unittest.TestCase):

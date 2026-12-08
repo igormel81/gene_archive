@@ -14,7 +14,7 @@ The interface (buttons, headings, help) is translated by the engine. Choose the 
 The first language is published at the site root, the others in `/ru/`, `/ro/`. A language
 menu appears in the header and keeps the open person, document or place when switching.
 
-Available: **English, Russian, Romanian**. Adding a language to the engine is a pull request
+Available: **English, Russian, Romanian and Ukrainian, plus Spanish and French previews pending native-speaker review**. Adding a language to the engine is a pull request
 with one file — see [CONTRIBUTING](../CONTRIBUTING.md#a-new-interface-language).
 
 ## Your texts

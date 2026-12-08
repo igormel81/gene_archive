@@ -104,6 +104,11 @@ class Accounts:
                 created_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'new', handled_by TEXT, handled_at TEXT,
                 handled_note TEXT);
             """)
+            c.execute("BEGIN IMMEDIATE")
+            columns = {row["name"] for row in c.execute("PRAGMA table_info(proposals)")}
+            for name in ("source_id", "page", "line"):
+                if name not in columns:
+                    c.execute(f"ALTER TABLE proposals ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
         os.chmod(self.path, 0o600)
 
     @contextlib.contextmanager
@@ -236,12 +241,12 @@ class Accounts:
             c.execute("DELETE FROM sessions WHERE token_hash = ?", (_token_hash(token or ""),))
 
     # --- proposals from readers
-    def add_proposal(self, target, field, value, note, author):
+    def add_proposal(self, target, field, value, note, author, source_id="", page="", line=""):
         with self.lock, self._db() as c:
             if c.execute("SELECT COUNT(*) FROM proposals WHERE status = 'new'").fetchone()[0] >= 2000:
                 raise AccountError("too many open proposals")
-            return c.execute("INSERT INTO proposals (target, field, value, note, author, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-                             (target, field, value, note, author, now_iso())).lastrowid
+            return c.execute("INSERT INTO proposals (target, field, value, note, author, created_at, source_id, page, line) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                             (target, field, value, note, author, now_iso(), source_id, page, line)).lastrowid
 
     def proposals(self, status=None):
         with self._db() as c:

@@ -228,14 +228,14 @@ class Translations(unittest.TestCase):
         app = (ROOT / "gene_archive/engine/web/app.js").read_text(encoding="utf-8")
         keys = {m.group(2) for m in re.finditer(r"\bT\((['\"])((?:\\.|(?!\1).)*)\1\)", app)}
         self.assertGreater(len(keys), 250)
-        for lang in ("en", "ro", "uk"):
+        for lang in ("en", "ro", "uk", "fr", "es"):
             d = json.loads((ROOT / f"gene_archive/engine/i18n/{lang}.json").read_text(encoding="utf-8"))
             missing = [k for k in keys if k.replace("\\'", "'") not in d]
             self.assertEqual(missing, [], lang)
 
     def test_markup_is_kept(self):
         tags = re.compile(r"</?[A-Za-z][^>]*>|</?\d+/?>")
-        for lang in ("en", "ro", "uk"):
+        for lang in ("en", "ro", "uk", "fr", "es"):
             d = json.loads((ROOT / f"gene_archive/engine/i18n/{lang}.json").read_text(encoding="utf-8"))
             for k, v in d.items():
                 self.assertEqual(sorted(tags.findall(k)), sorted(tags.findall(v)), (lang, k))
@@ -255,14 +255,23 @@ class BuildExample(unittest.TestCase):
         cls.tmp.cleanup()
 
     def test_editions(self):
-        for prefix, lang, tab in (("", "en", "Tree"), ("ru/", "ru", "Древо"), ("ro/", "ro", "Arbore"), ("uk/", "uk", "Дерево")):
+        for prefix, lang, tab in (("", "en", "Tree"), ("ru/", "ru", "Древо"), ("ro/", "ro", "Arbore"), ("uk/", "uk", "Дерево"),
+                                  ("es/", "es", "Árbol"), ("fr/", "fr", "Arbre")):
             html = (self.out / prefix / "index.html").read_text(encoding="utf-8")
             self.assertIn(f'<html lang="{lang}"', html)
             self.assertIn(f'data-view="tree" aria-selected="true">{tab}<', html)
             self.assertTrue((self.out / prefix / "data.json").exists())
             self.assertTrue((self.out / prefix / "people" / "index.html").exists())
             self.assertIn(f"i18n/{lang}.js", html)
-        self.assertEqual(self.result["missing_translations"], {"ru": [], "en": [], "ro": [], "uk": []})
+        self.assertEqual(self.result["missing_translations"], {lang: [] for lang in ("ru", "en", "ro", "uk", "es", "fr")})
+
+    def test_language_switch_links_open_generated_pages(self):
+        for page in self.out.rglob("*.html"):
+            for target in re.findall(r'<a data-site-lang="[^"]+"[^>]* href="([^"]*)"', page.read_text()):
+                path = (page.parent / target).resolve()
+                if path.is_dir():
+                    path /= "index.html"
+                self.assertTrue(path.is_file() and path.is_relative_to(self.out), (page, target))
 
     def test_help_page(self):
         for prefix, words in (("", ("How we are related", "Suggest a correction", "Living people")),

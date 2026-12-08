@@ -259,7 +259,7 @@ def make_handler(cfg):
             return accounts.session(self._cookie(EDITOR_COOKIE))
 
         def _editor_static(self, rel, head):
-            name = {"": "index.html", "index.html": "index.html", "editor.js": "editor.js", "editor.css": "editor.css"}.get(rel)
+            name = {"": "index.html", "index.html": "index.html", "editor.js": "editor.js", "editor-locales.js": "editor-locales.js", "editor.css": "editor.css"}.get(rel)
             if not name:
                 self._send(404, b"Not found", "text/plain; charset=utf-8", head)
                 return
@@ -379,10 +379,30 @@ def make_handler(cfg):
                     return
                 data = json.loads(body or b"{}")
                 if api == "save":
-                    r = store.save(user, str(data.get("kind")), data.get("record"), data.get("base"),
-                                   str(data.get("reason", ""))[:1000], data.get("source_ids"))
+                    reason = str(data.get("reason", ""))
+                    sources = data.get("source_ids") or []
                     pid = data.get("proposal")
-                    if pid and user["role"] == "admin" and r["changed"]:
+                    if pid:
+                        if user["role"] != "admin":
+                            self._json(403, {"error": "admins only"})
+                            return
+                        proposal = accounts.proposal(int(pid))
+                        if not proposal or proposal["target"] != (data.get("record") or {}).get("id"):
+                            self._json(400, {"error": "proposal target does not match the record"})
+                            return
+                        sid = proposal["source_id"]
+                        if sid:
+                            if sid not in sources:
+                                sources = [*sources, sid]
+                            locator = sid
+                            for field, label in (("page", "p."), ("line", "ℓ")):
+                                if proposal[field]:
+                                    locator += f" · {label} {proposal[field]}"
+                            if locator not in reason[:1000]:
+                                reason = locator + " · " + reason
+                    r = store.save(user, str(data.get("kind")), data.get("record"), data.get("base"),
+                                   reason[:1000], sources)
+                    if pid and r["changed"]:
                         accounts.close_proposal(int(pid), "applied", user["display"], ", ".join(r["changed"]))
                     accounts.log(user["name"], "save", f"{r['id']}: {', '.join(r['changed'])}")
                     self._json(200, r)
@@ -566,11 +586,17 @@ def make_handler(cfg):
                 if not re.fullmatch(r"[ISF]\d{1,7}", target) or field not in PROPOSAL_FIELDS or not author or not (value or note):
                     self._json(400, {"error": "name and the correction are required"})
                     return
+                source_id, page, line = (str(data.get(key, "")).strip() for key in ("source_id", "page", "line"))
+                if ((source_id and not re.fullmatch(r"S[0-9]{1,7}", source_id))
+                        or ((page or line) and not source_id)
+                        or any(n and not re.fullmatch(r"[1-9][0-9]{0,5}", n) for n in (page, line))):
+                    self._json(400, {"error": "invalid document, page or line"})
+                    return
                 if trap:   # a bot: pretend it worked
                     self._json(201, {"ok": True})
                     return
                 try:
-                    accounts.add_proposal(target, field, value, note, author)
+                    accounts.add_proposal(target, field, value, note, author, source_id, page, line)
                 except AccountError as e:
                     self._json(507, {"error": str(e)})
                     return

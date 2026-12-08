@@ -32,6 +32,7 @@ from pathlib import Path
 
 from . import __version__
 from .messages import m
+from .config import UI_LANGUAGES
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "example"
 EXAMPLE_URL = "https://codeload.github.com/igormel81/gene_archive/tar.gz/refs/tags/v{version}"
@@ -416,14 +417,14 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("init", help=m("create a new site", "создать новый сайт"))
     s.add_argument("folder")
-    s.add_argument("--lang", default="ru" if m("en", "ru") == "ru" else "en", choices=["ru", "en", "ro", "uk"])
+    s.add_argument("--lang", default="ru" if m("en", "ru") == "ru" else "en", choices=sorted(UI_LANGUAGES))
     s.add_argument("--example", action="store_true", help=m("copy the demo family", "скопировать демонстрационную семью"))
     s.set_defaults(fn=cmd_init)
     s = sub.add_parser("import", help=m("new site from a GEDCOM file", "новый сайт из файла GEDCOM"))
     s.add_argument("gedcom")
     s.add_argument("folder")
     s.add_argument("--root", help=m("root person (GEDCOM id like @I12@)", "главный человек (номер в GEDCOM, например @I12@)"))
-    s.add_argument("--lang", default="ru" if m("en", "ru") == "ru" else "en", choices=["ru", "en", "ro", "uk"])
+    s.add_argument("--lang", default="ru" if m("en", "ru") == "ru" else "en", choices=sorted(UI_LANGUAGES))
     s.add_argument("--force", action="store_true")
     s.add_argument("--json", action="store_true", help=m("print the import report as JSON", "вывести отчёт об импорте в JSON"))
     s.set_defaults(fn=cmd_import)

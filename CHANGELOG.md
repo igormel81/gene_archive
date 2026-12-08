@@ -1,5 +1,13 @@
 # Changelog / История изменений
 
+## 0.10.0 — 2026-12-08
+
+- GEDCOM import preserves person-side spouse links and multiple files per media object. Use `gene import tree.ged family --json` for counts, warnings and files to copy.
+- Reader corrections can cite a document, page and line. The editor shows the current value and records the citation when applying the proposal.
+- Spanish and French interface previews are available on the demo and in the editor. Both dictionaries were translated locally and await native-speaker review.
+- Release checks cover fictional exports from three genealogy programs, private markers throughout a multilingual public ZIP and restoration of two disposable archives created by 0.9.0. Family usability pilots are still open.
+- [Публикация, поправки и обновление с 0.9.0](https://github.com/igormel81/gene_archive/blob/main/docs/publication-and-upgrade.ru.md).
+
 ## 0.9.0 — 2026-12-08
 
 - Build a static hosting ZIP with `gene bundle my-family -o site.zip`. The archive contains the freshly generated site with index.html at its root. A document excluded from publication but still copied at its recorded path stops the export.

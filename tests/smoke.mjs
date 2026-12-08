@@ -24,8 +24,8 @@ for (let i = 0; i < 50; i++) {
 }
 
 const data = JSON.parse(fs.readFileSync(path.join(site, 'data.json'), 'utf8'));
-const langs = [''].concat(fs.readdirSync(site).filter((d) => ['ru', 'en', 'ro', 'uk'].includes(d)).map((d) => d + '/'));
-const TREE_TAB = { en: 'Tree', ru: 'Древо', ro: 'Arbore', uk: 'Дерево' };
+const langs = [''].concat(fs.readdirSync(site).filter((d) => ['ru', 'en', 'ro', 'uk', 'es', 'fr'].includes(d)).map((d) => d + '/'));
+const TREE_TAB = { en: 'Tree', ru: 'Древо', ro: 'Arbore', uk: 'Дерево', es: 'Árbol', fr: 'Arbre' };
 const living = data.people.filter((p) => p.living).map((p) => p.id);
 const engines = (process.env.SMOKE_ENGINES || 'chromium').split(',').map((n) => ({ chromium, webkit }[n.trim()]));
 const failures = [];
@@ -138,7 +138,11 @@ for (const engine of engines) {
           await page.waitForTimeout(800);   // the story is read on the first search
           await page.fill('#search', sw + ' ');
           await page.waitForTimeout(450);
-          ok(await page.locator('#search-results .sr-group').allTextContents().then((g) => g.some((t) => /Story|История|Історія|Istorie|Poveste/.test(t))), P(`search "${sw}" does not reach the story`));
+          const result = page.locator('#search-results button[data-search-kind="story"]').first();
+          if (ok(await result.count() > 0, P(`search "${sw}" does not reach the story`))) {
+            await result.click();
+            await page.waitForURL(/#\/story(?:\/|$)/);
+          }
         }
       }
       // the "Share" link of a person leads to its page and on to the card

@@ -702,5 +702,8 @@
  "Текст запроса": "Request text",
  "Что запросить": "What to request",
  "Поиски по фамилии": "Searches for this surname",
- "Записей в журнале исследований:": "Entries in the research log:"
+ "Записей в журнале исследований:": "Entries in the research log:",
+ "Документ": "Document",
+ "Страница": "Page",
+ "Строка": "Line"
 }
