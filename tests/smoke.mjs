@@ -138,7 +138,11 @@ for (const engine of engines) {
           await page.waitForTimeout(800);   // the story is read on the first search
           await page.fill('#search', sw + ' ');
           await page.waitForTimeout(450);
-          ok(await page.locator('#search-results .sr-group').allTextContents().then((g) => g.some((t) => /Story|История|Історія|Istorie|Poveste/.test(t))), P(`search "${sw}" does not reach the story`));
+          const result = page.locator('#search-results button[data-search-kind="story"]').first();
+          if (ok(await result.count() > 0, P(`search "${sw}" does not reach the story`))) {
+            await result.click();
+            await page.waitForURL(/#\/story(?:\/|$)/);
+          }
         }
       }
       // the "Share" link of a person leads to its page and on to the card

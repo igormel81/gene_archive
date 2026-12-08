@@ -3461,7 +3461,7 @@
         out.appendChild(el('li', { class: 'sr-group', text: g[1] + (list.length > 6 ? ' · ' + list.length : '') }));
         list.slice(0, 6).forEach(function (d) {
           var snip = d.kind === 'person' && d.t.indexOf(' ' + Search.stem(q.split(/\s+/)[0])) >= 0 ? null : Search.snippet(d, q);
-          out.appendChild(el('li', null, el('button', { onclick: function () { go(d); } },
+          out.appendChild(el('li', null, el('button', { 'data-search-kind': d.kind, onclick: function () { go(d); } },
             d.title, d.sub ? el('small', { text: d.sub }) : null, snip ? el('small', { class: 'sr-snip' }, snip) : null)));
         });
       });
