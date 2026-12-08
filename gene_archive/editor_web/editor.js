@@ -57,7 +57,7 @@
     if (!r) return key;
     return key + ' — ' + KINDS[kind].title(r) + (kind === 'people' && years(r) ? ' (' + years(r) + ')' : '');
   }
-  function fmtStamp(iso) { try { return new Date(iso).toLocaleString(lang === 'en' ? 'en-GB' : lang === 'ro' ? 'ro-RO' : 'ru-RU', { dateStyle: 'medium', timeStyle: 'short' }); } catch (e) { return iso; } }
+  function fmtStamp(iso) { try { return new Date(iso).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' }); } catch (e) { return iso; } }
 
   // ---------- server
   function api(method, path, body, headers) {
@@ -401,7 +401,10 @@
     body.appendChild(extraBox(kind, rec, holder));
     var msg = el('div', { role: 'status', 'aria-live': 'polite' });
     var reason = el('input', { class: 'reason', placeholder: T('Почему изменено (попадёт в журнал исправлений)'), 'aria-label': T('Причина правки') });
-    var why = { source_ids: [] };
+    var proposal = editRecord.proposal;
+    if (!original || !proposal || proposal.target !== original[k.key]) proposal = editRecord.proposal = null;
+    if (proposal) reason.value = proposalReason(proposal);
+    var why = { source_ids: proposal && proposal.source_id ? [proposal.source_id] : [] };
     var save = el('button', { class: 'primary', type: 'button', text: T('Сохранить'), onclick: function () { submit(); } });
     var del = isNew ? null : el('button', { class: 'danger', type: 'button', text: T('Удалить'), onclick: function () {
       if (!confirm(T('Удалить запись ') + original[k.key] + '? ' + T('Ссылки на неё в других записях нужно убрать заранее — иначе удаление не пройдёт.'))) return;
@@ -425,7 +428,7 @@
       try { holder.extra(); } catch (e) { showError(new Error(T('В поле «Другие поля (JSON)» ошибка: ') + e.message)); return; }
       if (kind === 'people' && !rec.display_name) rec.display_name = [rec.given_names, rec.surname].filter(Boolean).join(' ');
       save.disabled = true;
-      api('POST', 'save', { kind: kind, record: rec, base: original || null, reason: reason.value, source_ids: why.source_ids, proposal: editRecord.proposal || null })
+      api('POST', 'save', { kind: kind, record: rec, base: original || null, reason: reason.value, source_ids: why.source_ids, proposal: proposal && proposal.id })
         .then(function (r) {
           editRecord.proposal = null;
           dirty = false;
@@ -587,11 +590,13 @@
         var card = el('div', { class: 'card' },
           el('div', { class: 'meta', text: '№' + p.id + ' · ' + fmtStamp(p.created_at) + ' · ' + p.author + (p.status !== 'new' ? ' · ' + T(p.status === 'applied' ? 'учтено' : 'отклонено') + (p.handled_by ? ' (' + p.handled_by + ')' : '') : '') }),
           el('p', {}, el('b', { text: rec ? KINDS[kind].title(rec) + ' (' + p.target + ')' : p.target }), ' — ', T(FIELD_NAMES[p.field] || p.field), p.value ? ': ' : '', p.value ? el('b', { text: p.value }) : null),
+          rec && p.field !== 'other' ? el('p', { text: String(getPath(rec, proposalPath(p.field)) || '—') + ' → ' + p.value }) : null,
+          p.source_id ? el('p', {}, el('a', { href: '#/sources/' + p.source_id, text: p.source_id }), citationPosition(p)) : null,
           p.note ? el('p', { text: p.note }) : null, msg);
         if (p.status === 'new') {
           var row = el('div', { class: 'row' });
           if (rec && kind === 'people' && p.field !== 'other' && p.value) row.appendChild(el('button', { class: 'primary', type: 'button', text: T('Применить'), onclick: function () { applyProposal(p, rec, msg); } }));
-          if (rec) row.appendChild(el('button', { type: 'button', text: T('Открыть запись'), onclick: function () { editRecord.proposal = p.id; go('#/' + kind + '/' + p.target); } }));
+          if (rec) row.appendChild(el('button', { type: 'button', text: T('Открыть запись'), onclick: function () { editRecord.proposal = p; go('#/' + kind + '/' + p.target); } }));
           row.appendChild(el('button', { type: 'button', text: T('Учтено'), onclick: function () { closeProposal(p, 'applied'); } }));
           row.appendChild(el('button', { class: 'danger', type: 'button', text: T('Отклонить'), onclick: function () { closeProposal(p, 'rejected'); } }));
           card.appendChild(row);
@@ -604,12 +609,22 @@
     var note = status === 'rejected' ? (prompt(T('Почему отклонено? (необязательно)')) || '') : '';
     api('POST', 'proposal', { id: p.id, status: status, note: note }).then(function () { route(); }).catch(function (err) { alert(err.message); });
   }
+  function citationPosition(p) {
+    return (p.page ? ' · p. ' + p.page : '') + (p.line ? ' · ℓ ' + p.line : '');
+  }
+  function proposalReason(p) {
+    return T('Предложение №') + p.id + ' (' + p.author + ')' + (p.source_id ? ' · ' + p.source_id + citationPosition(p) : '') + (p.note ? ': ' + p.note : '');
+  }
+  function proposalPath(field) {
+    return { 'birth.place': 'birth.place_as_recorded', 'death.place': 'death.place_as_recorded' }[field] || field;
+  }
   function applyProposal(p, rec, msg) {
     var next = clone(rec);
-    var path = { 'birth.place': 'birth.place_as_recorded', 'death.place': 'death.place_as_recorded' }[p.field] || p.field;
+    var path = proposalPath(p.field);
     setPath(next, path, p.value);
     api('POST', 'save', { kind: 'people', record: next, base: rec, proposal: p.id,
-      reason: T('Предложение №') + p.id + ' (' + p.author + ')' + (p.note ? ': ' + p.note : '') })
+      source_ids: p.source_id ? [p.source_id] : [],
+      reason: proposalReason(p) })
       .then(function (r) {
         if (!r.changed.length) return api('POST', 'proposal', { id: p.id, status: 'applied', note: T('уже было так') });
       })
@@ -859,7 +874,9 @@
 
   // ---------- start
   var saved = null; try { saved = localStorage.getItem('gene-editor-lang'); } catch (e) {}
-  setLang(saved || (/^ro/i.test(navigator.language) ? 'ro' : /^ru/i.test(navigator.language) ? 'ru' : 'en'), true);
+  Object.assign(DICT, window.GENE_EDITOR_LOCALES);
+  var preferred = navigator.language.split('-')[0];
+  setLang(saved || (preferred === 'ru' || DICT[preferred] ? preferred : 'en'), true);
   $('lang').addEventListener('change', function () { setLang($('lang').value); renderHeader(); if (me) route(); else if (/^#invite=/.test(location.hash)) route(); else showLogin(); });
   if (/^#invite=/.test(location.hash)) route(); else start();
 })();

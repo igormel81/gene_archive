@@ -10,6 +10,8 @@ from pathlib import Path
 UI_LANGUAGES = {
     "ru": {"name": "Русский", "locale": "ru-RU", "plural": "ru"},
     "en": {"name": "English", "locale": "en-GB", "plural": "one_other"},
+    "es": {"name": "Español", "locale": "es-ES", "plural": "one_other"},
+    "fr": {"name": "Français", "locale": "fr-FR", "plural": "fr"},
     "ro": {"name": "Română", "locale": "ro-RO", "plural": "ro"},
     "uk": {"name": "Українська", "locale": "uk-UA", "plural": "ru"},
 }

@@ -702,5 +702,8 @@
  "Текст запроса": "Textul cererii",
  "Что запросить": "Ce să ceri",
  "Поиски по фамилии": "Căutări după nume",
- "Записей в журнале исследований:": "Înregistrări în jurnalul de cercetare:"
+ "Записей в журнале исследований:": "Înregistrări în jurnalul de cercetare:",
+ "Документ": "Document",
+ "Страница": "Pagina",
+ "Строка": "Rândul"
 }
