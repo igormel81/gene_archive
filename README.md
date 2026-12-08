@@ -17,6 +17,8 @@ Every fact backed by its document.
 **[Documentation](#documentation)** ·
 **[Русская версия](README.ru.md)**
 
+[Project description in 20 languages](https://github.com/igormel81/gene_archive/blob/main/docs/about.md)
+
 </div>
 
 Scans in shoeboxes, dates in a grandmother's notebook, a tree in MyHeritage, stories that
@@ -217,6 +219,7 @@ More ready-made requests and the rules for reviewing the agent's work:
 | `gene import tree.ged <folder> [--root @I12@]` | a new site from GEDCOM |
 | `gene validate [folder]` | errors and warnings in the data |
 | `gene build [folder] [-o out] [--base-url URL]` | build the static site |
+| `gene bundle my-family -o site.zip [--base-url URL]` | package the freshly built site for static hosting |
 | `gene serve [folder] [--pin 1234] [--moderate]` | build and serve with comments |
 | `gene serve <folder> --editor` | … and the online editor at `/edit/` |
 | `gene users <folder> add NAME [--role admin] \| invite \| list \| role \| disable \| passwd` | editor accounts |
