@@ -445,6 +445,96 @@ class ValidatorTests(unittest.TestCase):
                 self.assertEqual([e for e in errors if "not found" not in e], [])
 
 
+class ArchiveTransferTests(unittest.TestCase):
+    def test_literal_at_signs_in_notes_are_not_shared_note_pointers(self):
+        from gene_archive.ged_export import build
+
+        data = import_gedcom(SAMPLE)
+        notes = ["@N1@", "x" * 239 + "@home", "user@@example.org"]
+        data["people"][0]["notes"] = notes
+        for version in ("5.5.1", "7.0"):
+            with self.subTest(version=version):
+                restored = import_gedcom(build(data, version=version))
+                self.assertEqual(restored["people"][0]["notes"][-3:], notes)
+
+    def test_scans_and_urls_survive_repeated_exports_without_duplicate_sources(self):
+        from gene_archive.ged_export import build
+        from gene_archive.ged_import import import_gedcom_with_warnings
+
+        data = import_gedcom(SAMPLE)
+        source = data["sources"][0]
+        source.update(file="sources/album/Лист @ 1.jpg", back="sources/album/оборот #1.jpg",
+                      url="https://example.org/@collection/register")
+        expected_files = [s[key] for s in data["sources"] for key in ("file", "back") if s.get(key)]
+        for version in ("5.5.1", "7.0"):
+            with self.subTest(version=version):
+                current = data
+                for _ in range(2):
+                    ged = build(current, title="Our archive", version=version)
+                    self.assertIn("1 OBJE @FILE_S1@", ged)
+                    self.assertIn("1 OBJE @BACK_S1@", ged)
+                    self.assertIn("2 FORM image/jpeg" if version == "7.0" else "2 FORM jpeg", ged)
+                    if version == "5.5.1":
+                        self.assertIn("0 @SUBM1@ SUBM\n1 NAME Our archive", ged)
+                    current, warnings = import_gedcom_with_warnings(ged)
+                    self.assertEqual(len(current["sources"]), len(data["sources"]))
+                    self.assertEqual(current["_media_files"], expected_files)
+                    for key in ("file", "back", "url", "scope"):
+                        self.assertEqual(current["sources"][0][key], source[key])
+                    self.assertEqual(current["people"][0]["birth"]["source_ids"],
+                                     data["people"][0]["birth"]["source_ids"])
+                    self.assertFalse(any("unsupported" in warning for warning in warnings))
+
+    def test_public_and_geni_omit_local_files(self):
+        from gene_archive.ged_export import build
+
+        data = import_gedcom(SAMPLE)
+        data["sources"][0].update(file="sources/front.jpg", back="sources/back.jpg")
+        for profile in ("public", "geni"):
+            ged = build(data, profile=profile)
+            self.assertNotIn("sources/", ged)
+            self.assertNotIn(" OBJE", ged)
+
+    def test_old_source_notes_only_recognised_for_own_archives(self):
+        external = HEAD_55 + """0 @I1@ INDI
+1 NAME Ana
+0 @S1@ SOUR
+1 TITL Book
+1 NOTE Online: https://example.org/book
+1 NOTE Copy in the archive: sources/old.jpg
+0 TRLR
+"""
+        source = import_gedcom(external)["sources"][0]
+        self.assertNotIn("file", source)
+        self.assertNotIn("url", source)
+        self.assertIn("Online:", source["scope"])
+        own = external.replace("1 SOUR TEST", "1 SOUR GENE_ARCHIVE")
+        source = import_gedcom(own)["sources"][0]
+        self.assertEqual(source["url"], "https://example.org/book")
+        self.assertEqual(source["file"], "sources/old.jpg")
+        warnings = []
+        bad = import_gedcom(own.replace("sources/old.jpg", "sources/../outside"), warnings=warnings)
+        self.assertNotIn("file", bad["sources"][0])
+        self.assertTrue(any("invalid archive media path" in warning for warning in warnings))
+
+    def test_places_custom_events_and_jobs_keep_dates_notes_and_sources(self):
+        from gene_archive.ged_export import build
+
+        data = import_gedcom(SAMPLE)
+        events = data["people"][0]["residences"]
+        events.append({"place_event_kind": "education", "date": "during the war", "place": "Kent",
+                       "note": "Night school", "source_ids": ["S1"]})
+        events.append({"place_event_kind": "emigration", "date": "APR 1933", "place": "Dover",
+                       "note": "Departed @ noon", "source_ids": ["S2"]})
+        for version in ("5.5.1", "7.0"):
+            with self.subTest(version=version):
+                ged = build(data, version=version)
+                self.assertIn("1 OCCU Blacksmith\n2 DATE FROM 1920 TO 1930", ged)
+                self.assertIn("1 EVEN\n2 TYPE fair", ged)
+                self.assertIn("1 EMIG\n2 DATE APR 1933", ged)
+                self.assertEqual(import_gedcom(ged)["people"][0]["residences"], events)
+
+
 class CliTests(unittest.TestCase):
     def test_remarriage_and_multipage_source_report(self):
         from gene_archive.cli import main as cli

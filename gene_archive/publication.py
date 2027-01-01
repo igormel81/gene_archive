@@ -17,7 +17,7 @@ def preview(folder):
         copy_source(source, snapshot)
         cfg, raw = load_site(snapshot)
         public, living = public_data(cfg, raw)
-        built = build(snapshot)
+        built = build(snapshot, _preview_source=source)
         out = built['out']
         # Read the output too: the builder additionally removes mail metadata and adds previews.
         data = json.loads((out / 'data.json').read_text(encoding='utf-8'))
@@ -40,7 +40,7 @@ def preview(folder):
             copied = [rel for rel in files if (out / rel).is_file()]
             decisions.append({'kind': 'source', 'id': record['id'], 'published': published is not None,
                               'reason': reason, 'redacted_fields': fields, 'files_in_output': copied})
-            if published is None and copied:
+            if published is None and copied and reason != 'merged_document':
                 warnings.append('Unlisted document ' + record['id'] + ' is still copied by a content/media reference: ' + ', '.join(copied))
         journals = {kind: {'total': len(raw.get(kind, [])), 'published': len(public.get(kind, [])),
                            'hidden': len(raw.get(kind, [])) - len(public.get(kind, [])),

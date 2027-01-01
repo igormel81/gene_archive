@@ -2,9 +2,7 @@
 
 # gene-archive
 
-### Your family's website: the tree, the documents and your ancestors' stories
-
-Every fact backed by its document.
+### Build a family history website from GEDCOM, photos and records
 
 [![Release](https://img.shields.io/github/v/release/igormel81/gene_archive?color=8a4b2a)](https://github.com/igormel81/gene_archive/releases)
 [![CI](https://github.com/igormel81/gene_archive/actions/workflows/ci.yml/badge.svg)](https://github.com/igormel81/gene_archive/actions/workflows/ci.yml)
@@ -19,23 +17,19 @@ Every fact backed by its document.
 
 [Project description in 20 languages](https://github.com/igormel81/gene_archive/blob/main/docs/about.md)
 
+[English](https://igormel81.github.io/gene_archive/) · [Русский](https://igormel81.github.io/gene_archive/ru/) · [Română](https://igormel81.github.io/gene_archive/ro/) · [Українська](https://igormel81.github.io/gene_archive/uk/) · [Español](https://igormel81.github.io/gene_archive/es/) · [Français](https://igormel81.github.io/gene_archive/fr/)
+
 </div>
 
-Scans in shoeboxes, dates in a grandmother's notebook, a tree in MyHeritage, stories that
-only one aunt still remembers. **gene-archive** gathers all of it into one beautiful website
-your whole family can open on a phone: an interactive tree, a card for every person with the
-documents behind each date, an archive of scans with transcriptions, a map of family places
-and the story of the family — in English, Russian, Romanian and Ukrainian.
+Open the [demo family's timeline](https://igormel81.github.io/gene_archive/#/people?mode=timeline&decade=1850&kind=marriage). In February 1856, Patrick and Bridget married in Louisburgh. Tap either name to meet the family or open S2 to read the marriage record.
 
-Relatives don't just read it. They leave comments, suggest corrections and, with an account,
-edit the archive right in the browser. You keep everything: one JSON file, your own domain,
-free hosting, full history in git, GEDCOM in and out.
+Publish a static ZIP on your own hosting. For family contributions, run the optional server so relatives can suggest a correction and cite the exact page and line from their phone.
+
+**Where it started**
+
+The family project has been growing since early September 2026. We built gene-archive while working on the [Melnikov family archive](https://igoruan.ru/gene/en/). [Read how we found a portrait in a Paris auction catalogue and checked a marriage from a forum index](https://github.com/igormel81/genealogy-mcp/blob/main/docs/field-notes.md#en).
 
 ![The tree and a person's card](docs/img/tree-en.png)
-
-> Grew out of a real family archive: ~550 people, ~500 documents, three countries, relatives
-> commenting in three languages. The [demo](https://igormel81.github.io/gene_archive/) is a
-> fictional family made to show every feature. How it came about: [an article on Habr](https://habr.com/ru/articles/1094212/) (in Russian).
 
 ## Why gene-archive
 
@@ -47,7 +41,7 @@ free hosting, full history in git, GEDCOM in and out.
 | 🔒 **Private by default** | Living people show only their names — no dates, places or documents, not even in the data file or the GEDCOM export. |
 | 🏠 **Your data, your site** | One JSON file, plain HTML, free hosting on GitHub Pages or Netlify, or your own server. No subscription, no lock-in: GEDCOM import and export. |
 | 🌍 **Six interface languages** | English, Russian, Romanian and Ukrainian, plus Spanish and French previews; your own texts can be translated too. |
-| 🤖 **AI-ready** | Every new site gets `AGENTS.md` for Claude Code and Codex, plus guides and ready prompts for research in archives and open sources. Its companion [genealogy-mcp](https://github.com/igormel81/genealogy-mcp) gives any AI assistant 171 archives and databases, name variants, old calendars and evidence checks — and writes what it finds into your site through its checks and logs. |
+| 🤖 **AI-ready** | Every new site gets `AGENTS.md` for Claude Code and Codex, plus guides and ready prompts for research in archives and open sources. Its companion [genealogy-mcp](https://github.com/igormel81/genealogy-mcp) gives any AI assistant a catalogue of 187 sources, name variants, old calendars and evidence checks — and writes what it finds into your site through its checks and logs. |
 
 Public journals now require review: with `privacy.hide_living=true`, entries in
 `research_log` and `corrections` appear only when explicitly marked `"visibility":"public"`.
@@ -55,6 +49,10 @@ Existing entries stay in the source archive and are private by default. See
 [reliable edits and journal visibility](https://github.com/igormel81/gene_archive/blob/main/docs/reliable-edits.md).
 
 ## Features
+
+**People → Timeline.** Search by place, surname, year or source ID. Choose a decade and “Without a source” to see events with no direct link to a published source. Alternative dates stay visible. Ranges sort by the first recorded boundary. The page URL includes the filters and search text.
+
+**Duplicate review.** Open Checks in the editor or run `gene hints my-family --code possible_duplicate`. Inspect both records and their sources before editing. The engine keeps them separate.
 
 ### 🌳 Tree, people and "How we are related"
 

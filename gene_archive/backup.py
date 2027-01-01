@@ -1,5 +1,7 @@
 """Private, portable backups with checksummed files and verified staged restores."""
+from contextlib import closing
 import datetime
+import gzip
 import hashlib
 import json
 import os
@@ -11,6 +13,7 @@ import stat
 import subprocess
 import tarfile
 import tempfile
+import zlib
 
 from . import __version__
 from .locking import site_lock
@@ -21,6 +24,8 @@ class BackupError(ValueError):
 
 
 SKIP = {'.git', '.gene-state', '.cache', '__pycache__', '.venv', 'node_modules', '.DS_Store'}
+MAX_BYTES = 100 * 1024 ** 3
+STATE_TABLES = {'comments.db': ('comments',), 'editor.db': ('users', 'proposals', 'audit')}
 
 
 def copy_source(source, target, state=None):
@@ -49,20 +54,34 @@ def copy_source(source, target, state=None):
     visit(source, target)
 
 
-def _sqlite_copy(source, target):
+def _check_database(db, relative_path):
+    if db.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
+        raise BackupError('SQLite integrity check failed: ' + relative_path)
+    # SQLite accepts even a zero-length database. Verify the archive's durable
+    # tables too, and distinguish absent databases from tables with zero rows.
+    counts = {}
+    for table in STATE_TABLES.get(relative_path, ()):
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
+            raise BackupError(f'{relative_path}: missing table {table}')
+        counts[table] = db.execute('SELECT count(*) FROM ' + table).fetchone()[0]
+    return counts
+
+
+def _sqlite_copy(source, target, relative_path):
     # SQLite's backup API includes committed WAL content without copying a live WAL.
-    with sqlite3.connect(source.as_uri() + '?mode=ro', uri=True, timeout=10) as src:
-        with sqlite3.connect(target) as dst:
+    with closing(sqlite3.connect(source.as_uri() + '?mode=ro', uri=True, timeout=10)) as src:
+        with closing(sqlite3.connect(target)) as dst:
             src.backup(dst)
-            if dst.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
-                raise BackupError('SQLite integrity check failed: ' + source.name)
+            counts = _check_database(dst, relative_path)
     os.chmod(target, 0o600)
+    return counts
 
 
 def _snapshot_state(source, target):
     target.mkdir()
+    counts = {}
     if not source.exists():
-        return
+        return counts
     if source.is_symlink() or not source.is_dir():
         raise BackupError('State must be a directory, not a link')
     for path in sorted(source.rglob('*')):
@@ -75,11 +94,12 @@ def _snapshot_state(source, target):
             dest.mkdir(exist_ok=True)
         elif path.is_file():
             if path.suffix == '.db':
-                _sqlite_copy(path, dest)
+                counts.update(_sqlite_copy(path, dest, path.relative_to(source).as_posix()))
             else:
                 shutil.copy2(path, dest)
         else:
             raise BackupError('State contains a special file: ' + str(path))
+    return counts
 
 
 def _git_snapshot(source, target):
@@ -124,7 +144,7 @@ def create(folder, output, state=None):
     with site_lock(source), tempfile.TemporaryDirectory(prefix='gene-backup-') as temp:
         stage = Path(temp)
         copy_source(source, stage / 'source', state)
-        _snapshot_state(state, stage / 'state')
+        state_records = _snapshot_state(state, stage / 'state')
         history = _git_snapshot(source, stage)
         files = {}
         for path in sorted(stage.rglob('*')):
@@ -138,7 +158,8 @@ def create(folder, output, state=None):
         if any(not _safe_name(rel) for rel in [*files, *manifest['directories']]):
             raise BackupError('An input filename is not portable; rename it before backup')
         meta = json.dumps(manifest, ensure_ascii=False, indent=2).encode('utf-8')
-        if len(files) >= 100000 or len(manifest['directories']) > 100000 or len(meta) > 16 * 1024 * 1024 or sum(f['size'] for f in files.values()) > 100 * 1024 ** 3:
+        total_size = len(meta) + sum(f['size'] for f in files.values())
+        if len(files) >= 100000 or len(manifest['directories']) > 100000 or len(meta) > 16 * 1024 * 1024 or total_size > MAX_BYTES:
             raise BackupError('Backup exceeds the supported restore limits')
         (stage / 'manifest.json').write_bytes(meta)
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -153,7 +174,8 @@ def create(folder, output, state=None):
         finally:
             Path(name).unlink(missing_ok=True)
     return {'backup': str(output), 'files': len(files), 'history': bool(history),
-            'private': True, 'state_included': any(rel.startswith('state/') for rel in files)}
+            'private': True, 'state_included': any(rel.startswith('state/') for rel in files),
+            'state_records': state_records}
 
 
 def _safe_name(name):
@@ -164,12 +186,21 @@ def _safe_name(name):
 def _unpack(archive, stage):
     with tarfile.open(archive, 'r:gz') as tar:
         members = {}
+        total_size = 0
         for member in tar:
             if not member.isfile() or not _safe_name(member.name) or member.name in members:
                 raise BackupError('Unsafe or duplicate backup entry: ' + member.name)
             members[member.name] = member
             if len(members) > 100000:
                 raise BackupError('Backup contains too many files')
+            total_size += member.size
+            if total_size > MAX_BYTES:
+                raise BackupError('Backup exceeds the 100 GiB restore limit')
+        # Tar iteration stops at the first zero block, before gzip verifies
+        # its trailer. The writer emits a second zero block and record padding.
+        padding = tar.fileobj.read(tarfile.RECORDSIZE + 1)
+        if not tarfile.BLOCKSIZE <= len(padding) <= tarfile.RECORDSIZE or any(padding):
+            raise BackupError('Incomplete backup or unexpected data after the tar archive')
         meta = members.get('manifest.json')
         if meta is None or meta.size > 16 * 1024 * 1024:
             raise BackupError('Missing or oversized manifest')
@@ -183,8 +214,6 @@ def _unpack(archive, stage):
             raise BackupError('Manifest does not match archive files')
         if 'source/family_tree.json' not in files:
             raise BackupError('Backup has no family_tree.json')
-        if sum(m.size for m in members.values()) > 100 * 1024 ** 3:
-            raise BackupError('Backup exceeds the 100 GiB restore limit')
         directories = manifest.get('directories', [])
         if not isinstance(directories, list) or not all(isinstance(p, str) for p in directories) or len(directories) > 100000:
             raise BackupError('Invalid directory inventory')
@@ -251,7 +280,7 @@ def _restore_history(stage, manifest):
 def _reset_sessions(state):
     path = state / 'editor.db'
     if path.exists():
-        with sqlite3.connect(path) as db:
+        with closing(sqlite3.connect(path)) as db, db:
             for table in ('sessions', 'invites'):
                 if db.execute('SELECT 1 FROM sqlite_master WHERE type="table" AND name=?', (table,)).fetchone():
                     db.execute('DELETE FROM ' + table)
@@ -270,15 +299,18 @@ def restore(archive, folder=None, check=False):
         destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.gene-restore-', dir=destination.parent if destination else None) as temp:
         stage = Path(temp)
-        manifest = _unpack(archive, stage)
+        try:
+            manifest = _unpack(archive, stage)
+        except (EOFError, gzip.BadGzipFile, zlib.error, tarfile.TarError) as error:
+            raise BackupError('Incomplete or damaged backup: ' + str(error)) from error
         _restore_history(stage, manifest)
         source = stage / 'source'
         state = stage / 'state'
         state.mkdir(exist_ok=True)
+        state_records = {}
         for path in state.rglob('*.db'):
-            with sqlite3.connect(path) as db:
-                if db.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
-                    raise BackupError('Restored database is corrupt: ' + path.name)
+            with closing(sqlite3.connect(path)) as db:
+                state_records.update(_check_database(db, path.relative_to(state).as_posix()))
         from .build import build, BuildError
         _reset_sessions(state)
         state.rename(source / '.gene-state')
@@ -286,8 +318,11 @@ def restore(archive, folder=None, check=False):
             built = build(source)
         except BuildError as error:
             raise BackupError(str(error)) from error
+        # Build statistics exclude hidden sources. Count the private originals here.
+        tree = json.loads((source / 'family_tree.json').read_text(encoding='utf-8'))
         result = {'ok': True, 'checked': True, 'files': len(manifest['files']), 'history': bool(manifest.get('history')),
-                  'people': built['people'], 'warnings': built['warnings'], 'sessions_reset': True}
+                  'people': len(tree['people']), 'families': len(tree['families']), 'sources': len(tree['sources']),
+                  'state_records': state_records, 'warnings': built['warnings'], 'sessions_reset': True}
         if not check:
             # Publish only the completely verified archive. No existing folder is overwritten.
             source.chmod(0o700)

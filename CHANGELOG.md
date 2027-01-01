@@ -1,5 +1,14 @@
 # Changelog / История изменений
 
+## 0.11.0 — 2027-01-01
+
+- [Browse the demo timeline](https://igormel81.github.io/gene_archive/#/people?mode=timeline). Filter events by decade, event type or source availability. Open a cited document or share a filtered view.
+- GEDCOM 5.5.1 and 7 archive exports retain more event types, scan paths, photo backs and URLs on reimport. Transfer the media files separately, keeping their directory structure.
+- Review potential duplicates with `gene hints my-family --code possible_duplicate` or open both cards from the editor.
+- Publication excludes matching copies and registered restorations of private scans. Run `gene publish-preview my-family` to check manual references before rebuilding. Review previously published sites and remove old copies from hosting where needed.
+- Restore verifies gzip integrity and required SQLite tables. Reports include counts to compare with the original archive.
+- [Хронология на русском](https://igormel81.github.io/gene_archive/ru/#/people?mode=timeline) · [Как мы работали с архивами и форумами](https://github.com/igormel81/genealogy-mcp/blob/main/docs/field-notes.md).
+
 ## 0.10.0 — 2026-12-08
 
 - GEDCOM import preserves person-side spouse links and multiple files per media object. Use `gene import tree.ged family --json` for counts, warnings and files to copy.

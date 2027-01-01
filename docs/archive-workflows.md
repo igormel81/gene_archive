@@ -52,9 +52,16 @@ size/SHA-256 (JSON); build warnings and missing translations. Hidden values and 
 journal text are not printed. IDs, file names and structure can still be private: do not
 publish this report.
 
-A hidden document's file may still be copied by a manual content/media link; the preview
-warns explicitly. Custom HTML, `img/` and `geo/` are published as supplied and need manual
-review. The report describes this snapshot only; rerun it after changes.
+If another document or a place uses a private scan, the builder drops that file
+reference from the public record. The same protection applies to the back of a photo
+and to restored files listed in the manifest. If the builder would copy a private
+file through a manual page link or through `img/` or `geo/`, the preview reports
+the conflict and omits the file. The build and ZIP commands stop. Remove the link or
+move the file to `sources/` and update its path, then repeat the preview.
+
+Protection also covers hard links and byte-for-byte copies of nonempty files,
+including after a restore. For matching file sizes, the builder compares SHA-256
+checksums. Review custom HTML and modified copies such as resized scans manually.
 
 ## One transaction for related changes
 

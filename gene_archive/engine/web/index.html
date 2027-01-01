@@ -108,6 +108,7 @@
         <button class="btn" data-people-mode="list" aria-pressed="true">Список</button>
         <button class="btn" data-people-mode="bios" aria-pressed="false">Биографии</button>
         <button class="btn" data-people-mode="surnames" aria-pressed="false">Фамилии</button>
+        <button class="btn" data-people-mode="timeline" aria-pressed="false">Хронология</button>
         <button class="btn" data-people-mode="calendar" aria-pressed="false">Календарь</button>
         <button class="btn" data-people-mode="zodiac" aria-pressed="false">Гороскоп</button>
       </div>
@@ -115,6 +116,22 @@
       <div id="people-list" class="plist"></div>
       <div id="people-surnames" class="fam-grid" hidden></div>
       <div id="people-bios" class="bios story" hidden></div>
+      <section id="people-timeline" hidden aria-label="Хронология">
+        <div class="chrono-tools">
+          <select id="chrono-decade" aria-label="Период"><option value="">Все годы</option></select>
+          <select id="chrono-kind" aria-label="События"><option value="">Все события</option></select>
+          <select id="chrono-proof" aria-label="Документы">
+            <option value="">Все записи</option>
+            <option value="with">С документом</option>
+            <option value="without">Без документа</option>
+          </select>
+          <button class="btn" id="chrono-reset" hidden>Сбросить</button>
+        </div>
+        <p id="chrono-count" role="status"></p>
+        <p id="chrono-empty" class="sub" hidden>Нет подходящих событий.</p>
+        <ol id="chrono-list"></ol>
+        <button class="btn" id="chrono-more" hidden>Показать ещё</button>
+      </section>
       <section id="people-calendar" class="family-calendar" hidden aria-label="Календарь дней рождения и дат смерти">
         <div class="calendar-toolbar">
           <h3 id="calendar-title" aria-live="polite"></h3>

@@ -88,6 +88,9 @@ legend { font-weight: 700; padding: 0 6px; }
 
 .preview { max-width: 260px; max-height: 260px; border: 1px solid var(--line); border-radius: 6px; display: block; margin: 6px 0; }
 .related { display: flex; flex-wrap: wrap; gap: 8px; }
+.duplicate-pair { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 18px; width: 100%; padding-top: 8px; border-top: 1px solid var(--line); }
+.duplicate-pair a { overflow-wrap: anywhere; padding: 6px 0; }
+.duplicate-pair .meta { min-width: 10em; }
 .card { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 10px; }
 .card .meta { color: var(--muted); font-size: 13px; }
 .card .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }

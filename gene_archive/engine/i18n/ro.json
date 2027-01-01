@@ -705,5 +705,21 @@
  "Записей в журнале исследований:": "Înregistrări în jurnalul de cercetare:",
  "Документ": "Document",
  "Страница": "Pagina",
- "Строка": "Rândul"
+ "Строка": "Rândul",
+ "Профессия": "Profesie",
+ "Учёба": "Studii",
+ "Иммиграция": "Imigrare",
+ "Эмиграция": "Emigrare",
+ "Перепись": "Recensământ",
+ "Крещение": "Botez",
+ "Военная служба": "Serviciu militar",
+ "Период": "Perioadă",
+ "Все годы": "Toți anii",
+ "События": "Evenimente",
+ "Все события": "Toate evenimentele",
+ "Все записи": "Toate înregistrările",
+ "С документом": "Cu sursă",
+ "Без документа": "Fără sursă",
+ "Нет подходящих событий.": "Nu s-au găsit evenimente.",
+ "Имя, место, год или номер документа…": "Nume, loc, an sau codul sursei…"
 }

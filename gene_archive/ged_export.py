@@ -19,7 +19,12 @@ Three profiles (`gene gedcom --for …`):
 The file is offered on the Archive page as family_tree.ged; `gene gedcom` writes it anywhere.
 """
 import datetime
+import mimetypes
 import re
+from pathlib import PurePosixPath
+from urllib.parse import quote
+
+from .ged_import import RESIDENCE_KINDS, convert_date
 
 MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
 VERSIONS = ("5.5.1", "7.0")
@@ -62,6 +67,9 @@ def _chunks(text, size):
         cut = len(text.encode()[:size].decode("utf-8", "ignore"))   # whole characters that fit
         while cut > 1 and (text[cut - 1] == " " or text[cut] == " "):
             cut -= 1
+        # Do not split a 5.5.1 escape pair between the field and its CONC line.
+        if cut > 1 and text[cut] == "@" and (cut - len(text[:cut].rstrip("@"))) % 2:
+            cut -= 1
         out.append(text[:cut])
         text = text[cut:]
     out.append(text)
@@ -83,10 +91,10 @@ class Writer:
         value = str(value).replace("\r", "")
         if self.version == "5.5.1":
             value = value.replace("@", "@@")
-        elif value.startswith("@"):
-            value = "@" + value
         parts = value.split("\n")
         for n, part in enumerate(parts):
+            if self.version == "7.0" and part.startswith("@"):
+                part = "@" + part
             pieces = _chunks(part, MAX_LINE) if self.version == "5.5.1" else [part]
             for k, piece in enumerate(pieces):
                 if n == 0 and k == 0:
@@ -106,6 +114,56 @@ def _event(w, tag, ev, sources, tidy=lambda t: t):
     for s in ev.get("source_ids", []):
         if s in sources:
             w.line(2, "SOUR", f"@{s}@")
+
+
+# Restore standard GEDCOM event tags where the archive has a matching kind.
+# Custom events and program-specific extensions use EVEN + TYPE.
+LIFE_TAGS = {kind: tag for tag, kind in RESIDENCE_KINDS.items()
+             if not tag.startswith("_") and tag not in {"BIRT", "DEAT", "BURI", "MILI"}}
+ATTRIBUTE_TAGS = {"OCCU", "EDUC", "PROP", "TITL", "DSCR", "NATI", "CAST", "NCHI", "NMR",
+                  "IDNO", "SSN", "RELI", "FACT"}
+
+
+def _life_event(w, event, sources, tidy):
+    kind = event.get("place_event_kind") or "residence"
+    tag = LIFE_TAGS.get(kind, "EVEN")
+    note = tidy(event.get("note") or "")
+    if tag in ATTRIBUTE_TAGS and note:
+        w.text(1, tag, note)
+    else:
+        w.line(1, tag)
+    if tag in ("EVEN", "FACT"):
+        w.text(2, "TYPE", kind)
+    raw = str(event.get("date") or "").strip()
+    if raw:
+        date = convert_date(raw)
+        if date:
+            w.line(2, "DATE", ged_date(date))
+        elif w.version == "7.0":
+            w.line(2, "DATE")
+            w.text(3, "PHRASE", raw)
+        else:
+            w.text(2, "DATE", f"({raw})")
+    if event.get("place"):
+        w.text(2, "PLAC", tidy(event["place"]))
+    if note and tag not in ATTRIBUTE_TAGS:
+        w.text(2, "NOTE", note)
+    for sid in event.get("source_ids", []):
+        if sid in sources:
+            w.line(2, "SOUR", f"@{sid}@")
+
+
+def _media_record(w, pointer, path, title):
+    w.line(0, f"{pointer} OBJE")
+    if w.version == "7.0":
+        w.text(1, "FILE", quote(path))
+        form = mimetypes.guess_type(path)[0] or "application/octet-stream"
+    else:
+        w.text(1, "FILE", path)
+        suffix = PurePosixPath(path).suffix[1:].lower()
+        form = "jpeg" if suffix == "jpg" else suffix or "bin"
+    w.text(2, "FORM", form)
+    w.text(2, "TITL", title)
 
 
 def build(data, title="Family archive", today=None, version="5.5.1", profile="archive", living=(), base_url="", lang="en"):
@@ -188,14 +246,7 @@ def build(data, title="Family archive", today=None, version="5.5.1", profile="ar
             for alt in ([] if other else p.get(f"{key}_alternatives", [])):
                 _event(w, tag, alt, sources)
         for r in p.get("residences", []):
-            w.line(1, "RESI")
-            if r.get("place"):
-                w.text(2, "PLAC", tidy(r["place"]))
-            if r.get("date"):
-                w.text(2, "NOTE", r["date"])   # a free-text period, not a GEDCOM date
-            for s in r.get("source_ids", []):
-                if s in sources:
-                    w.line(2, "SOUR", f"@{s}@")
+            _life_event(w, r, sources, tidy)
         for fid in fams.get(pid, []):
             w.line(1, "FAMS", f"@{fid}@")
         for fid, pedi in famc.get(pid, []):
@@ -253,6 +304,7 @@ def build(data, title="Family archive", today=None, version="5.5.1", profile="ar
                 w.line(1, "SOUR", f"@{s}@")
 
     used = {m for line in w.lines for m in re.findall(r"^\d+ SOUR @(S\d+)@$", line)}
+    media = []
     for s in data["sources"]:
         if other:
             if s["id"] not in used:
@@ -280,8 +332,15 @@ def build(data, title="Family archive", today=None, version="5.5.1", profile="ar
             w.text(1, "TEXT", s["scope"])
         if s.get("url"):
             w.text(1, "NOTE", "Online: " + s["url"])
-        if s.get("file"):
-            w.text(1, "NOTE", "Copy in the archive: " + s["file"])
+        for key in ("file", "back"):
+            if s.get(key):
+                pointer = f"@{key.upper()}_{s['id']}@"
+                w.line(1, "OBJE", pointer)
+                media_title = s["title"] if key == "file" else s["title"] + " (reverse)"
+                media.append((pointer, s[key], media_title))
+
+    for pointer, path, media_title in media:
+        _media_record(w, pointer, path, media_title)
 
     if version == "5.5.1":
         w.line(0, "@SUBM1@ SUBM")

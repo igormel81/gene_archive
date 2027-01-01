@@ -634,12 +634,23 @@
 
   // ---------- research hints: gaps and doubtful facts (gene_archive/hints.py)
   var HINT_GROUPS = {
+    possible_duplicate: 'Возможные дубли людей',
     born_after_mother_death: 'Родился после смерти матери', born_after_father_death: 'Родился больше чем через год после смерти отца',
     parent_young: 'Слишком молодой родитель', parent_old: 'Слишком пожилой родитель', married_young: 'Слишком ранний брак',
     long_life: 'Очень долгая жизнь', unconnected: 'Не связаны с древом', no_documents: 'Нет ни одного документа',
     event_no_source: 'Дата без документа', no_dates: 'Нет дат', family_no_source: 'Семья без документа', no_sex: 'Не указан пол',
     unused_source: 'Документ ни к кому не привязан', place_no_coords: 'Место без координат', estimate_birth: 'Можно оценить год рождения'
   };
+  function hintItem(h) {
+    if (h.code === 'possible_duplicate') {
+      var p = h.params;
+      return el('div', { class: 'duplicate-pair' },
+        el('span', { class: 'meta', text: p.dates }),
+        el('a', { href: '#/people/' + encodeURIComponent(h.id), text: h.id + ' · ' + p.name }),
+        el('a', { href: '#/people/' + encodeURIComponent(p.other_id), text: p.other_id + ' · ' + p.other }));
+    }
+    return el('button', { type: 'button', text: h.text[lang === 'ru' ? 'ru' : 'en'], onclick: function () { go('#/' + h.kind + '/' + encodeURIComponent(h.id)); } });
+  }
   function showHints(pane) {
     clear(pane);
     add(pane, [el('h2', { text: T('Проверка данных') }),
@@ -650,10 +661,16 @@
       list.forEach(function (h) { (groups[h.code] = groups[h.code] || []).push(h); });
       Object.keys(groups).forEach(function (code, i) {
         var hs = groups[code];
+        var items = el('div', { class: 'related' });
+        var more = el('button', { type: 'button', text: T('Показать ещё'), onclick: nextPage });
+        function nextPage() {
+          var start = items.childElementCount;
+          add(items, hs.slice(start, start + 300).map(hintItem));
+          more.hidden = items.childElementCount >= hs.length;
+        }
+        nextPage();
         pane.appendChild(el('details', { class: 'card', open: i < 2 }, el('summary', {}, el('b', { text: T(HINT_GROUPS[code] || code) }), ' · ' + hs.length),
-          el('div', { class: 'related' }, hs.slice(0, 300).map(function (h) {
-            return el('button', { type: 'button', text: h.text[lang === 'ru' ? 'ru' : 'en'], onclick: function () { go('#/' + h.kind + '/' + encodeURIComponent(h.id)); } });
-          }))));
+          items, more));
       });
     }).catch(function (err) { pane.appendChild(el('p', { class: 'msg err', text: err.message })); });
   }
@@ -804,6 +821,7 @@
       'Сделать администратором': 'Make administrator', 'Включить': 'Enable', 'Отключить': 'Disable', 'Логин': 'Login', 'Роль': 'Role', 'Новый пользователь': 'New user',
       'Логин (латиницей)': 'Login (latin letters)', 'Например: anna.k': 'For example: anna.k', 'Имя в истории правок': 'Name in the history', 'Например: тётя Анна': 'For example: Aunt Anna',
       'Создать и получить ссылку': 'Create and get a link', 'Смена пароля': 'Change password', 'Текущий пароль': 'Current password', 'Новый пароль (не короче 10 знаков)': 'New password (10+ characters)',
+      'Возможные дубли людей': 'Possible duplicate people', 'Показать ещё': 'Show more',
       'Проверка': 'Checks', 'Проверка данных': 'Data checks', 'Не ошибки, а список задач: сомнительные даты и пробелы. Сначала — невозможные факты, потом — чего не хватает.': 'Not errors but a to-do list: doubtful dates and gaps. Impossible facts first, then what is missing.',
       'Замечаний нет.': 'Nothing to report.', 'Родился после смерти матери': 'Born after the mother’s death', 'Родился больше чем через год после смерти отца': 'Born over a year after the father’s death',
       'Слишком молодой родитель': 'Parent too young', 'Слишком пожилой родитель': 'Parent too old', 'Слишком ранний брак': 'Married too young', 'Очень долгая жизнь': 'Very long life',
@@ -866,6 +884,7 @@
     ['Имя в истории правок', 'Numele în istoric'], ['Например: тётя Анна', 'De exemplu: mătușa Ana'], ['Создать и получить ссылку', 'Creează și obține linkul'], ['Смена пароля', 'Schimbarea parolei'], ['Текущий пароль', 'Parola actuală'],
     ['Новый пароль (не короче 10 знаков)', 'Parola nouă (cel puțin 10 caractere)'], ['Сменить пароль', 'Schimbă parola'], ['Проверка', 'Verificare'], ['Проверка данных', 'Verificarea datelor'],
     ['Не ошибки, а список задач: сомнительные даты и пробелы. Сначала — невозможные факты, потом — чего не хватает.', 'Nu erori, ci o listă de sarcini: date îndoielnice și lipsuri. Întâi faptele imposibile, apoi ce lipsește.'],
+    ['Возможные дубли людей', 'Persoane posibil duplicate'], ['Показать ещё', 'Arată mai multe'],
     ['Замечаний нет.', 'Nicio observație.'], ['Родился после смерти матери', 'Născut după moartea mamei'], ['Родился больше чем через год после смерти отца', 'Născut la peste un an după moartea tatălui'],
     ['Слишком молодой родитель', 'Părinte prea tânăr'], ['Слишком пожилой родитель', 'Părinte prea în vârstă'], ['Слишком ранний брак', 'Căsătorie prea timpurie'], ['Очень долгая жизнь', 'Viață foarte lungă'],
     ['Не связаны с древом', 'Neconectați la arbore'], ['Нет ни одного документа', 'Niciun document'], ['Дата без документа', 'Dată fără document'], ['Нет дат', 'Fără date'],

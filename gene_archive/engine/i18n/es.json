@@ -705,5 +705,21 @@
  "Записей в журнале исследований:": "Entradas en el diario de investigación:",
  "Документ": "Documento",
  "Страница": "Página",
- "Строка": "Línea"
+ "Строка": "Línea",
+ "Профессия": "Profesión",
+ "Учёба": "Estudios",
+ "Иммиграция": "Inmigración",
+ "Эмиграция": "Emigración",
+ "Перепись": "Censo",
+ "Крещение": "Bautismo",
+ "Военная служба": "Servicio militar",
+ "Период": "Periodo",
+ "Все годы": "Todos los años",
+ "События": "Eventos",
+ "Все события": "Todos los eventos",
+ "Все записи": "Todas las entradas",
+ "С документом": "Con fuente",
+ "Без документа": "Sin fuente",
+ "Нет подходящих событий.": "No hay eventos que coincidan.",
+ "Имя, место, год или номер документа…": "Nombre, lugar, año o identificador de fuente…"
 }

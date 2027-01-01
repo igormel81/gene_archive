@@ -17,7 +17,7 @@
 
 ```sh
 gene backup my-family -o before-upgrade.tar.gz
-python -m pip install 'gene-archive[images]==0.10.0'
+python -m pip install 'gene-archive[images]==0.11.0'
 gene restore before-upgrade.tar.gz --check
 gene restore before-upgrade.tar.gz restored-family
 gene validate restored-family

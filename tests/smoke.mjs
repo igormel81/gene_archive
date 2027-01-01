@@ -99,6 +99,33 @@ for (const engine of engines) {
         const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         ok(wide <= 1, P(`archive in numbers scrolls sideways by ${wide}px`));
       }
+      if (data.people.some((p) => p.surname === 'Harper')) {
+        await page.goto(base + lang + '#/people?mode=timeline');
+        await page.locator('#chrono-list li').first().waitFor({ timeout: 5000 });
+        ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), P('timeline overflows'));
+        if (await page.locator('#chrono-more').isVisible()) {
+          await page.click('#chrono-more');
+          ok(await page.locator('#chrono-list li').count() > 50, P('timeline pagination'));
+        }
+        await page.selectOption('#chrono-kind', 'marriage');
+        await page.selectOption('#chrono-decade', '1850');
+        await page.selectOption('#chrono-proof', 'with');
+        await page.fill('#people-filter', 'Louisburgh');
+        ok(await page.locator('#chrono-list li').count() === 1, P('expected one marriage in Louisburgh'));
+        await page.locator('.chrono-source').first().click();
+        ok(await page.locator('#doc').isVisible() && page.url().includes('doc=S2'), P('timeline citation'));
+        await page.click('#doc-close');
+        await page.reload();
+        await page.locator('#chrono-list li').first().waitFor({ timeout: 5000 });
+        ok(await page.locator('.chrono-names button').count() === 2, P('timeline link lost the couple or filters'));
+        await page.fill('#people-filter', 'A & B #100%');
+        await page.reload();
+        await page.locator('#chrono-empty').waitFor({ timeout: 5000 });
+        ok(await page.inputValue('#people-filter') === 'A & B #100%', P('timeline search encoding'));
+        await page.click('#chrono-reset');
+        await page.locator('.chrono-names button').first().click();
+        ok(await page.locator('#panel.open').count() === 1, P('timeline person card'));
+      }
       // Archive → Sources
       if ((data.research_resources || []).length) {
         await page.goto(base + lang + '#/sources?mode=research');

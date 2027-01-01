@@ -186,7 +186,7 @@ class Workflows(unittest.TestCase):
         (self.site / 'family_tree.json').write_text(json.dumps(data))
         report = publication.preview(self.site)
         self.assertTrue(any('S1' in w and 'content/media' in w for w in report['warnings']))
-        self.assertIn('sources/hidden.txt', [f['path'] for f in report['files']])
+        self.assertNotIn('sources/hidden.txt', [f['path'] for f in report['files']])
 
     def test_backup_without_git_preserves_empty_directories(self):
         (self.site / 'sources/empty').mkdir()
