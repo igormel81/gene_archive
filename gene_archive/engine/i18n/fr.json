@@ -705,5 +705,21 @@
  "Записей в журнале исследований:": "Entrées dans le journal de recherche:",
  "Документ": "Document",
  "Страница": "Page",
- "Строка": "Ligne"
+ "Строка": "Ligne",
+ "Профессия": "Profession",
+ "Учёба": "Études",
+ "Иммиграция": "Immigration",
+ "Эмиграция": "Émigration",
+ "Перепись": "Recensement",
+ "Крещение": "Baptême",
+ "Военная служба": "Service militaire",
+ "Период": "Période",
+ "Все годы": "Toutes les années",
+ "События": "Événements",
+ "Все события": "Tous les événements",
+ "Все записи": "Toutes les entrées",
+ "С документом": "Avec source",
+ "Без документа": "Sans source",
+ "Нет подходящих событий.": "Aucun événement correspondant.",
+ "Имя, место, год или номер документа…": "Nom, lieu, année ou identifiant de source…"
 }

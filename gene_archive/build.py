@@ -14,6 +14,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from . import config, discovery, ged_export, localize, privacy, stats, locking
+from .backup import _digest
 from .messages import m
 from .validate import validate
 
@@ -186,6 +187,8 @@ def public_data(cfg, raw):
         living = privacy.living_people(data, root, int(cfg["privacy"].get("living_years", 100)))
         data = privacy.redact(data, living)
         data = privacy.public_journals(data, living)
+        if living:
+            data = privacy.filter_media(data, privacy.private_files(raw, data).get)
     return data, living
 
 
@@ -215,7 +218,102 @@ def research_resources(data, sources):
     return out
 
 
-def build(site_dir, out=None, base_url=None):
+class PublicationMedia:
+    """Keep private scans private across aliases, file copies and backup restores."""
+
+    def __init__(self, site_dir, raw, data, warnings=None, preview_source=None):
+        self.site_dir = site_dir
+        self.warnings = warnings
+        self.preview_source = preview_source
+        # The temporary snapshot copies hard links as separate files. Compare
+        # their identities in the original folder while its lock is held.
+        self.original = preview_source or site_dir
+        manifest = site_dir / "sources" / "restored" / "manifest.json"
+        self.restorations = json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists() else []
+        self.files = {}
+        self.identities = {}
+        self.by_size = {}
+        self.private_hashes = {}
+        self.digests = {}
+        for rel, sid in privacy.private_files(raw, data, self.restorations).items():
+            self._protect(rel, sid)
+        if self.files:
+            self._protect_restorations(raw)
+        self.data = privacy.filter_media(data, self.excluded) if self.files else data
+
+    def _protect(self, rel, sid):
+        self.files[rel] = sid
+        path = self.original / rel
+        if not path.is_file():
+            return
+        stat = path.stat()
+        key = (stat.st_dev, stat.st_ino)
+        if stat.st_size and key not in self.identities:
+            self.by_size.setdefault(stat.st_size, []).append((path, key, sid))
+        self.identities[key] = sid
+
+    def _protect_restorations(self, raw):
+        # A second card for a private scan can have its own restored files.
+        originals = {s["id"]: s["file"] for s in raw["sources"] if s.get("file")}
+        pending = [r for r in self.restorations if r.get("source_id") in originals]
+        while pending:
+            remaining = []
+            for entry in pending:
+                sid = self.excluded(originals[entry["source_id"]])
+                if not sid:
+                    remaining.append(entry)
+                    continue
+                for field in ("bw", "color"):
+                    if entry.get(field):
+                        self._protect(entry[field], sid)
+            if len(remaining) == len(pending):
+                break
+            pending = remaining  # another card may use a newly excluded restoration
+
+    def _digest(self, path, key):
+        if key not in self.digests:
+            self.digests[key] = _digest(path)
+        return self.digests[key]
+
+    def excluded(self, rel):
+        if rel in self.files:
+            return self.files[rel]
+        path = self.original / rel
+        if not self.identities or not path.is_file():
+            return None
+        stat = path.stat()
+        key = (stat.st_dev, stat.st_ino)
+        if key in self.identities:
+            return self.identities[key]
+
+        # A restore can turn hard links into independent files. Hash only
+        # nonempty files with a size match, once per physical file per build.
+        pending = self.by_size.get(stat.st_size)
+        if pending is None:
+            return None
+        for other, identity, sid in pending:
+            self.private_hashes[self._digest(other, identity)] = sid
+        pending.clear()
+        return self.private_hashes.get(self._digest(path, key))
+
+    def manual_link(self, rel):
+        # Keep custom content intact. A preview can list the conflicts for the owner.
+        sid = self.excluded(rel)
+        if not sid:
+            return True
+        message = m(f"Publication blocked: content/media links to private document {sid}: {rel}",
+                    f"Публикация остановлена: в content/media есть ссылка на закрытый документ {sid}: {rel}")
+        if self.preview_source is None:
+            raise BuildError(message)
+        self.warnings.append(message)
+        return False
+
+    def ignore(self, folder, names):
+        prefix = Path(folder).relative_to(self.site_dir)
+        return [name for name in names if not self.manual_link((prefix / name).as_posix())]
+
+
+def build(site_dir, out=None, base_url=None, *, _preview_source=None):
     site_dir = Path(site_dir).resolve()
     out = Path(out).resolve() if out else site_dir / "_site"
     if site_dir == out or site_dir.is_relative_to(out) or out.is_file():
@@ -238,13 +336,13 @@ def build(site_dir, out=None, base_url=None):
         out.parent.mkdir(parents=True, exist_ok=True)
         tmp = Path(tempfile.mkdtemp(prefix='.' + out.name + '-build-', dir=out.parent))
         try:
-            return _build(site_dir, out, base_url, tmp)
+            return _build(site_dir, out, base_url, tmp, _preview_source)
         finally:
             if tmp.exists():
                 shutil.rmtree(tmp)
 
 
-def _build(site_dir, out, base_url, tmp):
+def _build(site_dir, out, base_url, tmp, preview_source=None):
     site_dir = Path(site_dir).resolve()
     out = Path(out).resolve() if out else site_dir / "_site"
     cfg, raw = load_site(site_dir)
@@ -254,8 +352,11 @@ def _build(site_dir, out, base_url, tmp):
     if errors:
         raise BuildError(m("family_tree.json has errors (see `gene validate`):\n  ", "в family_tree.json ошибки (подробно: `gene validate`):\n  ")
                          + "\n  ".join(errors[:30]))
-    merged = {s["id"]: s["merged_into"] for s in raw["sources"] if s.get("merged_into") and not s.get("hidden")}
     data, living = public_data(cfg, raw)
+    known = {s["id"] for s in data["sources"]}
+    merged = {s["id"]: s["merged_into"] for s in raw["sources"] if s.get("merged_into") in known and not s.get("hidden")}
+    media = PublicationMedia(site_dir, raw, data, warnings, preview_source)
+    data = media.data
     root = cfg["root_person"] or data["root_person_id"]
     cache = site_dir / ".cache"
 
@@ -275,7 +376,7 @@ def _build(site_dir, out, base_url, tmp):
         (tmp / "bios.html").write_text(bios, encoding="utf-8")
     for folder in ("img", "geo"):
         if (site_dir / folder).is_dir():
-            shutil.copytree(site_dir / folder, tmp / folder)
+            shutil.copytree(site_dir / folder, tmp / folder, ignore=media.ignore)
     template = (web / "index.html").read_text(encoding="utf-8")
     (tmp / "index.html").write_text(fill_index(template, cfg, bool(story), bool(news), help_page.exists(), bool(data.get("places"))), encoding="utf-8")
 
@@ -309,6 +410,8 @@ def _build(site_dir, out, base_url, tmp):
                 shutil.copy2(site_dir / md["file"], tmp / md["file"])
     # files referenced from the story / bios / news pages
     for rel in set(re.findall(r'(?:src|href)="((?:sources|img)/[^"?#]+)"', story + bios + news)):
+        if not media.manual_link(rel):
+            continue
         src = site_dir / rel
         if not src.is_file():
             raise BuildError(m(f"content page refers to a missing file: {rel}", f"страница content/ ссылается на отсутствующий файл: {rel}"))
@@ -316,23 +419,20 @@ def _build(site_dir, out, base_url, tmp):
             (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, tmp / rel)
     restored = []
-    manifest = site_dir / "sources" / "restored" / "manifest.json"
-    if manifest.exists():
-        known = {s["id"] for s in sources}
-        for r in json.loads(manifest.read_text(encoding="utf-8")):
-            if r.get("skipped") or r.get("source_id") not in known:
-                continue
-            item = {k: r.get(k) for k in ("source_id", "method", "caveats", "date")}
-            for v in ("bw", "color"):
-                rel = r.get(v)
-                if rel and (site_dir / rel).is_file():
-                    (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(site_dir / rel, tmp / rel)
-                    thumb = make_thumb(site_dir / rel, tmp / "sources" / "thumbs" / (Path(rel).stem + ".jpg"), 960,
-                                       cache / "thumbs", quality=80, optimize=True, progressive=True)
-                    item[v], item[v + "_thumb"] = rel, str(thumb.relative_to(tmp)).replace("\\", "/")
-            if item.get("bw") or item.get("color"):
-                restored.append(item)
+    for r in media.restorations:
+        if r.get("skipped") or r.get("source_id") not in known:
+            continue
+        item = {k: r.get(k) for k in ("source_id", "method", "caveats", "date")}
+        for v in ("bw", "color"):
+            rel = r.get(v)
+            if rel and not media.excluded(rel) and (site_dir / rel).is_file():
+                (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(site_dir / rel, tmp / rel)
+                thumb = make_thumb(site_dir / rel, tmp / "sources" / "thumbs" / (Path(rel).stem + ".jpg"), 960,
+                                   cache / "thumbs", quality=80, optimize=True, progressive=True)
+                item[v], item[v + "_thumb"] = rel, str(thumb.relative_to(tmp)).replace("\\", "/")
+        if item.get("bw") or item.get("color"):
+            restored.append(item)
 
     people = data["people"]
     site = config.public(cfg)

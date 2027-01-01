@@ -92,6 +92,7 @@ class Node:
     xref: str | None = None
     children: list["Node"] = field(default_factory=list)
     line: int = 0
+    escaped: bool = False
 
     def first(self, tag: str) -> "Node | None":
         for child in self.children:
@@ -119,6 +120,8 @@ class Node:
     @property
     def pointer(self) -> str | None:
         """The value if it is a pointer like ``@I1@`` (``@VOID@`` counts as no pointer)."""
+        if self.escaped:
+            return None
         v = self.value.strip()
         if re.fullmatch(r"@[^@\s#][^@]*@", v) and v.upper() != "@VOID@":
             return v
@@ -140,6 +143,7 @@ def parse_gedcom(text: str, warnings: list[str] | None = None) -> list[Node]:
     stack: list[Node] = []
     bad_lines = 0
     level_jumps = 0
+    gedcom7 = False
     for number, raw in enumerate(text.splitlines(), 1):
         if not raw.strip():
             continue
@@ -151,9 +155,14 @@ def parse_gedcom(text: str, warnings: list[str] | None = None) -> list[Node]:
             continue
         level = int(m.group(1))
         value = m.group(4) or ""
-        if value.startswith("@@"):          # GEDCOM escape for a leading "@"
+        if m.group(3).upper() == "VERS" and stack and stack[-1].tag == "GEDC":
+            gedcom7 = value.startswith("7.")
+        escaped = value.startswith("@@")
+        if not gedcom7:
+            value = value.replace("@@", "@")
+        elif escaped:
             value = value[1:]
-        node = Node(level, m.group(3).upper(), value, m.group(2), line=number)
+        node = Node(level, m.group(3).upper(), value, m.group(2), line=number, escaped=escaped)
         if level == 0:
             records.append(node)
             stack = [node]
@@ -338,6 +347,7 @@ class Importer:
         self.files_to_copy: list[str] = []
         self.media_origins: dict[str, str] = {}
         head = next((r for r in records if r.tag == "HEAD"), None)
+        self.archive_export = bool(head and head.sub_text("SOUR") == "GENE_ARCHIVE")
         if head:
             gedc = head.first("GEDC")
             vers = gedc.sub_text("VERS") if gedc else ""
@@ -411,7 +421,25 @@ class Importer:
                 details.append(f"{sid}: " + "; ".join(parts))
         return _unique(ids), details
 
-    def media(self, node: Node) -> list[str]:
+    def archive_file(self, source: dict, key: str, path: str, line: int) -> None:
+        """Reattach a scan exported by this engine without adding a second source."""
+        from .validate import bad_path
+        if bad_path(path) or any(ord(char) < 32 for char in path):
+            self.warn(f"Line {line}: invalid archive media path {path!r}; skipped")
+            return
+        # The importer never links to files elsewhere in the destination project.
+        destination = path if path.startswith("sources/") else "sources/" + _basename(path)
+        source[key] = destination
+        self.track_file(path, destination, line)
+
+    def track_file(self, path: str, destination: str, line: int) -> None:
+        previous = self.media_origins.setdefault(destination, path)
+        if previous != path:
+            self.warn(f"Line {line}: {previous!r} and {path!r} map to "
+                      f"{destination!r}; give the files distinct names before importing")
+        self.files_to_copy.append(path)
+
+    def media(self, node: Node, source: dict | None = None) -> list[str]:
         """Sources (kind family_photo) for OBJE sub-records of `node`."""
         ids = []
         for obje in node.all("OBJE"):
@@ -420,6 +448,17 @@ class Importer:
             if target is None:
                 self.warn(f"Media object {ptr} referenced on line {obje.line} does not exist")
                 continue
+            # Our own export identifies each side by its object pointer. Third-party
+            # objects, including multi-page scans, keep their separate source ids.
+            if source and self.archive_export and node.xref and len(target.all("FILE")) == 1:
+                source_id = node.xref.strip("@")
+                if ptr in (f"@FILE_{source_id}@", f"@BACK_{source_id}@"):
+                    key = "file" if ptr.startswith("@FILE_") else "back"
+                    path = target.sub_text("FILE")
+                    if self.version.startswith("7."):
+                        path = unquote(path)
+                    self.archive_file(source, key, path, target.line)
+                    continue
             title = target.sub_text("TITL")
             for file_node in target.all("FILE"):
                 path = file_node.text().strip()
@@ -436,11 +475,7 @@ class Importer:
                     record["url"] = path
                 else:
                     record["file"] = "sources/" + _basename(path)
-                    previous = self.media_origins.setdefault(record["file"], path)
-                    if previous != path:
-                        self.warn(f"Line {file_node.line}: {previous!r} and {path!r} map to "
-                                  f"{record['file']!r}; give the files distinct names before importing")
-                    self.files_to_copy.append(path)
+                    self.track_file(path, record["file"], file_node.line)
                 record.update({"locator": "", "scope": "; ".join(self.notes_of(target))})
                 sid = self.new_source(record)
                 self.media_by_key[file_key] = sid
@@ -491,6 +526,11 @@ class Importer:
         place = node.sub_text("PLAC") or node.sub_text("ADDR").replace("\n", ", ")
         entry: dict = {"place": place}
         raw = node.sub_text("DATE")
+        date = node.first("DATE")
+        if date and not raw:
+            raw = date.sub_text("PHRASE")
+        elif self.archive_export and raw.startswith("(") and raw.endswith(")"):
+            raw = raw[1:-1]
         if raw:
             entry["date"] = re.sub(r"\s+", " ", raw)
         entry["place_event_kind"] = kind
@@ -542,13 +582,20 @@ class Importer:
                 bits = [ev.value.strip(), ev.sub_text("DATE"), ev.sub_text("PLAC")]
                 scope.append("Records: " + ", ".join(b for b in bits if b))
             scope.extend(self.notes_of(data))
-        scope.extend(self.notes_of(rec))
         record = {"id": sid, "gedcom_id": rec.xref, "title": title, "kind": "imported_source"}
         for tag in ("WWW", "_LINK", "URL", "_URL"):
             url = rec.sub_text(tag)
             if url:
                 record["url"] = url
                 break
+        for note in self.notes_of(rec):
+            if self.archive_export and "url" not in record and re.fullmatch(r"Online: https?://\S+", note, re.I):
+                record["url"] = note.split(" ", 1)[1]
+            elif self.archive_export and note.startswith("Copy in the archive: ") and "file" not in record:
+                # Archives up to 0.10.0 stored the scan path in a NOTE.
+                self.archive_file(record, "file", note.removeprefix("Copy in the archive: "), rec.line)
+            else:
+                scope.append(note)
         record["locator"] = "; ".join(locator).replace("\n", " ")
         record["scope"] = "\n\n".join(scope)
         self.skip_unknown(rec, {"TITL", "ABBR", "PUBL", "REPO", "AUTH", "TEXT", "DATA", "NOTE",
@@ -730,7 +777,7 @@ class Importer:
         self.sources = [self.source(rec, f"S{i}") for i, rec in enumerate(self.sour, 1)]
         # Media attached to SOUR records: separate sources, added wherever the source is cited.
         for rec, src in zip(self.sour, self.sources):
-            media = self.media(rec)
+            media = self.media(rec, src)
             if media:
                 self.source_media[src["id"]] = media
         # Adoption is recorded on the child's FAMC link (PEDI adopted/foster).

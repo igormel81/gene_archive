@@ -40,6 +40,7 @@
   }
 
   var MONTHS = [T('января'), T('февраля'), T('марта'), T('апреля'), T('мая'), T('июня'), T('июля'), T('августа'), T('сентября'), T('октября'), T('ноября'), T('декабря')];
+  var GED_MONTHS = 'JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split(' ');
   function fmtDate(v) {
     if (!v) return '';
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
@@ -48,11 +49,10 @@
     m = /^(\d{4})-(\d{2})$/.exec(v);
     if (m) return STAND[+m[2] - 1] + ' ' + m[1];
     // GEDCOM forms: 9 OCT 1899, OCT 1899, ABT/EST/CAL, BEF, AFT, BET … AND …, FROM … TO …
-    var GM = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
     m = /^(\d{1,2}) ([A-Z]{3}) (\d{3,4})$/.exec(v);
-    if (m && GM.indexOf(m[2]) >= 0) return +m[1] + ' ' + MONTHS[GM.indexOf(m[2])] + ' ' + m[3];
+    if (m && GED_MONTHS.indexOf(m[2]) >= 0) return +m[1] + ' ' + MONTHS[GED_MONTHS.indexOf(m[2])] + ' ' + m[3];
     m = /^([A-Z]{3}) (\d{3,4})$/.exec(v);
-    if (m && GM.indexOf(m[1]) >= 0) return STAND[GM.indexOf(m[1])] + ' ' + m[2];
+    if (m && GED_MONTHS.indexOf(m[1]) >= 0) return STAND[GED_MONTHS.indexOf(m[1])] + ' ' + m[2];
     m = /^(?:ABT|EST|CAL) (.+)$/.exec(v);
     if (m) return T('около ') + fmtDate(m[1]);
     m = /^BEF (.+)$/.exec(v);
@@ -1410,6 +1410,14 @@
       if (calendar.kind !== 'all') q.push('type=' + calendar.kind);
       if (calendar.day) q.push('day=' + calendar.day);
     }
+    if (currentView === 'people' && peopleMode === 'timeline') {
+      q.push('mode=timeline');
+      ['decade', 'kind', 'proof'].forEach(function (key) {
+        var value = $('chrono-' + key).value;
+        if (value) q.push(key + '=' + encodeURIComponent(value));
+      });
+      if ($('people-filter').value) q.push('q=' + encodeURIComponent($('people-filter').value));
+    }
     if (currentView === 'people' && peopleMode === 'surnames') q.push('mode=surnames');
     if (currentView === 'people' && peopleMode === 'bios') { q.push('mode=bios'); if (bioOpen) q.push('bio=' + bioOpen); }
     if (currentView === 'sources' && archMode !== 'docs') q.push('mode=' + archMode);
@@ -1448,16 +1456,19 @@
     });
   }
   function parseHash(hash) {
-    var raw = decodeURIComponent((hash || '').replace(/^#\/?/, ''));
+    var raw = (hash || '').replace(/^#\/?/, '');
+    function decode(value) {
+      try { return decodeURIComponent(value); } catch (e) { return value; }
+    }
     var r = { view: null, arg: null, person: null, place: null };
     var qi = raw.indexOf('?'), path = qi < 0 ? raw : raw.slice(0, qi), qs = qi < 0 ? '' : raw.slice(qi + 1);
     qs.split('&').forEach(function (kv) {
       var i = kv.indexOf('='); if (i < 0) return;
-      var k = kv.slice(0, i), v = kv.slice(i + 1);
+      var k = kv.slice(0, i), v = decode(kv.slice(i + 1));
       if (k === 'person') r.person = v; else if (k === 'place') r.place = v; else if (k === 'doc') r.doc = v; else if (k === 'line') r.line = v;
-      else if (['mode', 'month', 'type', 'day', 'sign', 'bio'].indexOf(k) >= 0) r[k] = v;
+      else if (['mode', 'month', 'type', 'day', 'sign', 'bio', 'decade', 'kind', 'proof', 'q'].indexOf(k) >= 0) r[k] = v;
     });
-    var parts = path.split('/').filter(Boolean);
+    var parts = decode(path).split('/').filter(Boolean);
     if (parts.length === 1 && P[parts[0]]) { r.person = parts[0]; return r; }   // старые ссылки вида #I024
     if (parts[0] === 'discussion') parts[0] = 'questions';
     if (parts[0] && VIEWS.indexOf(parts[0]) >= 0) { r.view = parts[0]; r.arg = parts.slice(1).join('/') || null; }
@@ -1474,7 +1485,17 @@
         if (f !== focusId || (r.line || null) !== lineKey) setFocus(f, { line: r.line });
       } else if (view !== currentView) showView(view);
       if (view === 'people') {
-        peopleMode = ['calendar', 'zodiac', 'surnames', 'bios'].indexOf(r.mode) >= 0 ? r.mode : 'list';
+        peopleMode = ['calendar', 'zodiac', 'surnames', 'bios', 'timeline'].indexOf(r.mode) >= 0 ? r.mode : 'list';
+        if (peopleMode === 'timeline') {
+          if (!chronology) indexChronology();
+          ['decade', 'kind', 'proof'].forEach(function (key) {
+            var select = $('chrono-' + key);
+            select.value = r[key] || '';
+            if (select.selectedIndex < 0) select.selectedIndex = 0;
+          });
+          $('people-filter').value = r.q || '';
+          chronologyLimit = 50;
+        }
         bioOpen = peopleMode === 'bios' && r.bio && (D.bios || []).indexOf(r.bio) >= 0 ? r.bio : null;
         zodiacSelection = validZodiacSelection(r.sign) ? r.sign : null;
         zodiacLimit = 24;
@@ -1656,6 +1677,118 @@
     var y = +m[1], month = +m[2] - 1, day = +m[3];
     if (y < 1 || month < 0 || month > 11 || day < 1 || day > calendarDaysInMonth(y, month)) return null;
     return { year: y, month: month, day: day };
+  }
+
+  // Indexed on first use, from the public edition only. One marriage per family.
+  var chronology = null, chronologyLimit = 50;
+  var eventLabels = {
+    birth: T('Рождение'), marriage: T('Брак'), death: T('Смерть'), burial: T('Погребение'),
+    residence: T('Запись о проживании'), occupation: T('Профессия'), education: T('Учёба'),
+    immigration: T('Иммиграция'), emigration: T('Эмиграция'), census: T('Перепись'),
+    baptism: T('Крещение'), 'military service': T('Военная служба')
+  };
+  function eventLabel(kind) {
+    return Object.prototype.hasOwnProperty.call(eventLabels, kind) ? eventLabels[kind] : kind;
+  }
+  function chronologyDate(value) {
+    // Use the first recorded boundary for ranges. Keep the original precision in the label.
+    var m = /\b(\d{3,4})\b(?:-(\d\d)(?:-(\d\d))?)?/.exec(value);
+    if (!m) return 0;
+    var ged = /(?:(\d{1,2}) )?([A-Z]{3}) $/.exec(value.slice(0, m.index));
+    var month = ged && GED_MONTHS.indexOf(ged[2]) + 1;
+    return +m[1] * 10000 + (month || +m[2] || 0) * 100 + (month ? +ged[1] || 0 : +m[3] || 0);
+  }
+  function indexChronology() {
+    chronology = [];
+    function add(ids, kind, record, alternative) {
+      if (!record || !ids.length || !(record.date || record.place || record.place_as_recorded || record.note)) return;
+      var date = String(record.date || ''), key = chronologyDate(date);
+      var place = record.place_as_recorded || record.place || '';
+      var sources = (record.source_ids || []).filter(function (id) { return S[id]; });
+      var terms = [date, fmtDate(date), place, record.note, eventLabel(kind)].concat(sources);
+      ids.forEach(function (id) {
+        terms.push(P[id].display_name, P[id].relation);
+        terms = terms.concat(P[id].aliases || []);
+      });
+      chronology.push({ ids: ids, kind: kind, record: record, place: place, sources: sources,
+        alternative: alternative, key: key, decade: Math.floor(key / 100000) * 10,
+        search: terms.join(' ').toLowerCase() });
+    }
+    D.people.forEach(function (p) {
+      if (p.placeholder || p.research_status === 'unlinked_candidate') return;
+      ['birth', 'death', 'burial'].forEach(function (kind) {
+        add([p.id], kind, p[kind]);
+        (p[kind + '_alternatives'] || []).forEach(function (record) { add([p.id], kind, record, true); });
+      });
+      (p.residences || []).forEach(function (r) { add([p.id], r.place_event_kind || 'residence', r); });
+    });
+    D.families.forEach(function (f) {
+      add(f.partners.filter(function (id) { return P[id] && !P[id].placeholder; }), 'marriage', f.marriage);
+    });
+    chronology.sort(function (a, b) { return (a.key || Infinity) - (b.key || Infinity); });
+    var decades = new Set(), kinds = new Set();
+    chronology.forEach(function (e) { decades.add(e.decade); kinds.add(e.kind); });
+    decades.forEach(function (d) {
+      $('chrono-decade').appendChild(el('option', { value: d, text: d ? d + '–' + (d + 9) : T('Дата не указана') }));
+    });
+    kinds.forEach(function (k) {
+      $('chrono-kind').appendChild(el('option', { value: k, text: eventLabel(k) }));
+    });
+  }
+  function chronologyRow(e) {
+    var r = e.record, date = fmtDate(r.date) || T('Дата не указана');
+    if (r.status === 'estimated') date += T(' (оценка)');
+    if (/^(probable|uncertain|conflicting)$/.test(r.status)) date += ' ?';
+    var label = eventLabel(e.kind) + (e.alternative ? ' · ' + T('Вариант') : '');
+    return el('li', { class: 'chrono-row', 'data-kind': e.kind },
+      el('div', { class: 'chrono-date', text: date }),
+      el('div', { class: 'chrono-fact' },
+        el('div', { class: 'chrono-label', text: label }),
+        el('div', { class: 'chrono-names' }, e.ids.map(function (id, i) {
+          return [i ? ' · ' : '', el('button', { text: P[id].display_name, onclick: function () { openPerson(id); } })];
+        })),
+        e.place ? el('div', {}, noteText(e.place)) : null,
+        r.note ? el('div', { class: 'chrono-note' }, noteText(r.note)) : null,
+        e.sources.map(function (id) {
+          return el('button', { class: 'chrono-source', onclick: function () { openDoc(id); } },
+            el('span', { class: 'src', text: id }), S[id].title || T('Документ'));
+        })));
+  }
+  function renderChronology(q) {
+    if (!chronology) indexChronology();
+    var decade = $('chrono-decade').value, kind = $('chrono-kind').value, proof = $('chrono-proof').value;
+    var rows = chronology.filter(function (e) {
+      return (!q || e.search.indexOf(q) >= 0) && (!kind || kind === e.kind) &&
+        (!decade || +decade === e.decade) && (!proof || (proof === 'with') === !!e.sources.length);
+    });
+    var list = clear($('chrono-list'));
+    $('chrono-count').textContent = T('События') + ' · ' + rows.length;
+    $('chrono-reset').hidden = !(q || decade || kind || proof);
+    $('chrono-empty').hidden = !!rows.length;
+    function appendPage(start) {
+      rows.slice(start, chronologyLimit).forEach(function (row) { list.appendChild(chronologyRow(row)); });
+      $('chrono-more').hidden = rows.length <= chronologyLimit;
+    }
+    appendPage(0);
+    $('chrono-more').onclick = function () {
+      var start = chronologyLimit;
+      chronologyLimit += 50;
+      appendPage(start);
+      list.children[start].querySelector('button').focus({ preventScroll: true });
+    };
+  }
+  function setupChronology() {
+    function refresh() {
+      chronologyLimit = 50;
+      renderPeople();
+      syncUrl();
+    }
+    ['chrono-kind', 'chrono-decade', 'chrono-proof'].forEach(function (id) { $(id).onchange = refresh; });
+    $('chrono-reset').onclick = function () {
+      $('people-filter').value = $('chrono-kind').value = $('chrono-decade').value = $('chrono-proof').value = '';
+      refresh();
+      $('people-filter').focus();
+    };
   }
 
   function indexCalendar() {
@@ -1922,12 +2055,19 @@
     var q = ($('people-filter').value || '').trim().toLowerCase();
     document.querySelectorAll('[data-people-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.peopleMode === peopleMode)); });
     $('people-list').hidden = peopleMode !== 'list';
+    $('people-timeline').hidden = peopleMode !== 'timeline';
     $('people-calendar').hidden = peopleMode !== 'calendar';
     $('people-zodiac').hidden = peopleMode !== 'zodiac';
     $('people-surnames').hidden = peopleMode !== 'surnames';
     $('people-bios').hidden = peopleMode !== 'bios';
     document.querySelector('[data-people-mode="bios"]').hidden = !(D.bios || []).length;
     $('people-filter').hidden = peopleMode === 'bios';
+    $('people-filter').placeholder = peopleMode === 'timeline' ? T('Имя, место, год или номер документа…') : T('Фильтр по имени, родству, году…');
+    if (peopleMode === 'timeline') {
+      $('people-sub').textContent = T('Хронология');
+      renderChronology(q);
+      return;
+    }
     if (peopleMode === 'bios') {
       $('people-sub').textContent = T('Подробные рассказы о жизни — по документам и воспоминаниям семьи.');
       renderBios();
@@ -2274,7 +2414,7 @@
         if (!recordPlaces(r).some(function (x) { return x.slug === pl.slug; })) return;
         var kind = r.place_event_kind || item.kind, date = r.date || T('Дата не указана');
         if (events.some(function (e) { return e.kind === kind && e.people.indexOf(p.id) >= 0 && e.date === fmtDate(date); })) return;
-        events.push({ date: fmtDate(date), text: p.display_name + ' — ' + labels[kind] + ': ' + (r.place_as_recorded || r.place) + (r.note ? '. ' + r.note : ''), people: [p.id], sources: r.source_ids || [], key: placeDateKey(date) });
+        events.push({ date: fmtDate(date), text: p.display_name + ' — ' + (labels[kind] || eventLabel(kind)) + ': ' + (r.place_as_recorded || r.place || '') + (r.note ? '. ' + r.note : ''), people: [p.id], sources: r.source_ids || [], key: placeDateKey(date) });
       });
     });
     events.sort(function (a, b) { return a.key - b.key || a.date.localeCompare(b.date, 'ru'); });
@@ -3689,7 +3829,8 @@
     $('lightbox-close').onclick = function () { $('lightbox').hidden = true; };
     $('lightbox').addEventListener('click', function (e) { if (e.target.id === 'lightbox') $('lightbox').hidden = true; });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (!$('doc').hidden) closeDoc(); else if (!$('lightbox').hidden) $('lightbox').hidden = true; else closePanel(); } });
-    $('people-filter').addEventListener('input', function () { calendar.day = null; zodiacSelection = null; zodiacLimit = 24; renderPeople(); syncUrl(true); });
+    setupChronology();
+    $('people-filter').addEventListener('input', function () { chronologyLimit = 50; calendar.day = null; zodiacSelection = null; zodiacLimit = 24; renderPeople(); syncUrl(true); });
     initCalendar();
     initZodiac();
     $('arch-q').addEventListener('input', function () { arch.q = this.value.trim(); renderSources(); });

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["gene_archive/**", "example/**", ".github/workflows/demo.yml"]
+    paths: ["gene_archive/**", "example/**", "docs/about.md", ".github/workflows/demo.yml"]
 
 permissions:
   contents: read
@@ -33,6 +33,7 @@ jobs:
       - id: pages
         uses: actions/configure-pages@v5
       - run: gene build example -o _site --base-url "${{ steps.pages.outputs.base_url }}/"
+      - run: python example/build_guides.py _site
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

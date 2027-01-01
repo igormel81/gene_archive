@@ -11,11 +11,14 @@ in the editor's dictionary. `estimate_birth` suggests a birth date for a person 
 """
 import collections
 import re
+import unicodedata
+
+from .ged_import import convert_date
 
 SRC_IN_TEXT = re.compile(r"\bS\d+\b")
 # order = importance: impossible facts first, then gaps
 CODES = ("born_after_mother_death", "born_after_father_death", "parent_young", "parent_old", "married_young",
-         "long_life", "unconnected", "no_documents", "event_no_source", "no_dates", "estimate_birth",
+         "long_life", "possible_duplicate", "unconnected", "no_documents", "event_no_source", "no_dates", "estimate_birth",
          "family_no_source", "no_sex", "unused_source", "place_no_coords")
 HINTS = {   # code → (English, Russian) with {name}, {other}, {age}, {event}
     "born_after_mother_death": ("{name} was born after the death of the mother, {other}", "{name} родился(ась) после смерти матери — {other}"),
@@ -24,6 +27,8 @@ HINTS = {   # code → (English, Russian) with {name}, {other}, {age}, {event}
     "parent_old": ("{other} was {age} at the birth of {name}", "{other} — {age} лет при рождении ребёнка: {name}"),
     "married_young": ("{name} married at {age}", "{name}: брак в {age} лет"),
     "long_life": ("{name} lived {age} years — check the dates", "{name}: прожил(а) {age} лет — проверьте даты"),
+    "possible_duplicate": ("Possible duplicate of {other_id} — {name} and {other} ({dates})",
+                           "Возможный дубль {other_id} — {name} и {other} ({dates})"),
     "unconnected": ("{name} is not connected to the tree", "{name} не связан(а) с древом"),
     "no_documents": ("{name}: not a single document", "{name}: нет ни одного документа"),
     "event_no_source": ("{name}: {event} date without a document", "{name}: дата события «{event}» без документа"),
@@ -89,6 +94,53 @@ def _refs(obj, out):
         out.update(SRC_IN_TEXT.findall(obj))
 
 
+def _name_key(value):
+    value = unicodedata.normalize("NFC", value or "").casefold().replace("ё", "е")
+    value = " ".join(value.split())
+    if value in ("unknown", "неизвестно", "неизвестный", "неизвестная", "nn") or sum(c.isalpha() for c in value) < 2:
+        return ""
+    return value
+
+
+def _recorded_date(event):
+    if not event or event.get("status") in ("estimated", "probable", "calculated_from_age", "uncertain_family_report"):
+        return None
+    date = convert_date(str(event.get("date") or ""))
+    return date if date and date[0].isdigit() else None
+
+
+def _duplicate_pairs(people):
+    """Compare each candidate with one representative, even for many repeated imports."""
+    groups = collections.defaultdict(lambda: collections.defaultdict(list))
+    for pid, person in people.items():
+        if person.get("placeholder") or person.get("research_status") == "unlinked_candidate":
+            continue
+        given = _name_key(person.get("given_names"))
+        surname = _name_key(person.get("surname"))
+        if not given or not surname:
+            continue
+        birth = person.get("birth") or {}
+        death = person.get("death") or {}
+        born, died = _recorded_date(birth), _recorded_date(death)
+        if not born or (death.get("date") and not died):
+            continue
+        if len(born) < 10 and not died:
+            continue
+        key = (born, given, surname, person.get("sex", "U"), person.get("living") is True,
+               birth.get("style"), death.get("style"))
+        groups[key][died].append(pid)
+
+    for (born, *_), by_death in groups.items():
+        # If death is omitted, compare with dated records only when they agree.
+        if None in by_death and len(by_death) == 2:
+            first, second = by_death.values()
+            yield first[0], second[0], born
+        for died, ids in by_death.items():
+            dates = f"{born} – {died}" if died else born
+            for other in ids[1:]:
+                yield ids[0], other, dates
+
+
 def hints(data):
     people = {p["id"]: p for p in data.get("people", [])}
     fams = data.get("families", [])
@@ -98,8 +150,13 @@ def hints(data):
         out.append({"code": code, "kind": kind, "id": rid, "params": params})
 
     name = lambda pid: people[pid].get("display_name") or pid   # noqa: E731
+    for pid, other, dates in _duplicate_pairs(people):
+        add("possible_duplicate", "people", pid, name=name(pid), other_id=other, other=name(other), dates=dates)
     parents = collections.defaultdict(list)
+    partners_of = collections.defaultdict(list)
     for f in fams:
+        for partner in f.get("partners", []):
+            partners_of[partner].append(f)
         for c in f.get("children", []) + f.get("adopted_children", []):
             parents[c].append(f)
 
@@ -111,7 +168,7 @@ def hints(data):
             add("no_dates", "people", pid, name=name(pid))
         if not any((e or {}).get("date") for e in [p.get("birth")] + list(p.get("birth_alternatives") or [])) \
                 and p.get("living") is not True and p.get("research_status") != "unlinked_candidate":
-            est = estimate_birth(pid, people, fams, parents)
+            est = estimate_birth(pid, people, partners_of[pid], parents)
             nums = [int(x) for x in re.findall(r"\d{4}", est[0])] if est else []
             if est and sum(nums) / len(nums) <= LIVING_AFTER:
                 add("estimate_birth", "people", pid, name=name(pid), date=est[0], basis=est[1], year=est[2])
@@ -165,8 +222,10 @@ def hints(data):
         links = collections.defaultdict(set)
         for f in fams:
             group = f.get("partners", []) + f.get("children", []) + f.get("adopted_children", [])
-            for x in group:
-                links[x].update(group)
+            # A star preserves reachability without a quadratic clique of siblings.
+            for x in group[1:]:
+                links[group[0]].add(x)
+                links[x].add(group[0])
         while todo:
             for y in links[todo.pop()]:
                 if y not in seen:

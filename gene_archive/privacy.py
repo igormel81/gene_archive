@@ -15,6 +15,7 @@ import datetime
 import re
 
 KEEP_FOR_LIVING = ("id", "given_names", "surname", "display_name", "sex", "relation", "placeholder", "living")
+MEDIA_FIELDS = ("file", "back", "thumb")
 SRC_IN_TEXT = re.compile(r"\bS\d+\b")
 
 
@@ -64,7 +65,16 @@ def living_people(data, root=None, living_years=100, today=None):
 
 
 def _mentions(obj):
-    return set(SRC_IN_TEXT.findall(str(obj)))
+    """A path like sources/S12.jpg is not a public citation of S12."""
+    if isinstance(obj, str):
+        return set(SRC_IN_TEXT.findall(obj))
+    if isinstance(obj, dict):
+        obj = [value for key, value in obj.items() if key not in MEDIA_FIELDS]
+    found = set()
+    if isinstance(obj, list):
+        for item in obj:
+            found.update(_mentions(item))
+    return found
 
 
 def redact(data, living):
@@ -75,8 +85,7 @@ def redact(data, living):
     people = []
     private_src, public_src = set(), set()
     for p in data["people"]:
-        refs = set(p.get("identity_source_ids", [])) | set(p.get("source_ids", [])) | _mentions(
-            [p.get(k) for k in p if k not in ("id",)])
+        refs = set(p.get("identity_source_ids", [])) | set(p.get("source_ids", [])) | _mentions(p)
         if p["id"] in living:
             private_src |= refs
             q = {k: p[k] for k in KEEP_FOR_LIVING if k in p}
@@ -119,7 +128,8 @@ def strip_sources(data, hidden):
 
     def walk(v):
         if isinstance(v, dict):
-            return {k: walk(x) for k, x in v.items()}
+            # A file name such as sources/S12.jpg is a path, not running text.
+            return {k: x if isinstance(x, str) and k in MEDIA_FIELDS else walk(x) for k, x in v.items()}
         if isinstance(v, list):
             return [walk(x) for x in v if not (isinstance(x, str) and x in hidden)]
         if isinstance(v, str) and SRC_IN_TEXT.search(v):
@@ -133,10 +143,50 @@ def strip_sources(data, hidden):
     return out
 
 
+def private_files(raw, public, restorations=()):
+    """Index both sides of excluded documents, including their restored versions.
+
+    A merged record is an alias for a photo's back, not a privacy decision.
+    Its files remain available only while the main document is public.
+    """
+    visible = {s["id"] for s in public["sources"]}
+    excluded = {s["id"] for s in raw["sources"] if s["id"] not in visible
+                and (s.get("hidden") or s.get("merged_into") not in visible)}
+    files = {s[key]: s["id"] for s in raw["sources"] if s["id"] in excluded
+             for key in MEDIA_FIELDS if s.get(key)}
+    for entry in restorations:
+        if entry.get("source_id") in excluded:
+            for key in ("bw", "color"):
+                if entry.get(key):
+                    files[entry[key]] = entry["source_id"]
+    return files
+
+
+def filter_media(data, excluded):
+    """Keep independent public records but remove their links to private scans."""
+    sources = []
+    for source in data["sources"]:
+        record = source.copy()
+        for key in MEDIA_FIELDS:
+            if record.get(key) and excluded(record[key]):
+                del record[key]
+        sources.append(record)
+    places = []
+    for place in data.get("places", []):
+        if "media" in place:
+            media = [item for item in place["media"] if not item.get("file") or not excluded(item["file"])]
+            place = dict(place, media=media)
+        places.append(place)
+    return dict(data, sources=sources, places=places)
+
+
 def without_hidden(data):
     """Removes documents the family asked to hide (`hidden: true`) and merged backs (`merged_into`)."""
     hidden = {s["id"] for s in data["sources"] if s.get("hidden") or s.get("merged_into")}
-    return strip_sources(data, hidden)
+    if not hidden:
+        return data
+    public = strip_sources(data, hidden)
+    return filter_media(public, private_files(data, public).get)
 
 
 def public_journals(data, living):

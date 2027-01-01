@@ -705,5 +705,21 @@
  "Записей в журнале исследований:": "Entries in the research log:",
  "Документ": "Document",
  "Страница": "Page",
- "Строка": "Line"
+ "Строка": "Line",
+ "Профессия": "Occupation",
+ "Учёба": "Education",
+ "Иммиграция": "Immigration",
+ "Эмиграция": "Emigration",
+ "Перепись": "Census",
+ "Крещение": "Baptism",
+ "Военная служба": "Military service",
+ "Период": "Period",
+ "Все годы": "All years",
+ "События": "Events",
+ "Все события": "All events",
+ "Все записи": "All entries",
+ "С документом": "With a source",
+ "Без документа": "Without a source",
+ "Нет подходящих событий.": "No matching events.",
+ "Имя, место, год или номер документа…": "Name, place, year or source ID…"
 }

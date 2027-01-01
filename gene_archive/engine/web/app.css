@@ -317,6 +317,32 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .people-modes .btn, .calendar-types .btn { padding: 8px 14px; }
 .people-modes [aria-pressed="true"], .calendar-types [aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .plist[hidden], .family-calendar[hidden], .family-calendar [hidden] { display: none; }
+.chrono-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
+.chrono-tools select { max-width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); font: 14px var(--sans); }
+#chrono-count { color: var(--muted); font: 14px var(--sans); }
+#chrono-list { list-style: none; padding: 0; margin: 20px 0; }
+.chrono-row { display: grid; grid-template-columns: 175px minmax(0, 1fr); gap: 24px; overflow-wrap: anywhere; }
+.chrono-date { text-align: right; color: var(--accent); font: 600 16px/1.3 var(--serif); }
+.chrono-fact { position: relative; border-left: 1px solid var(--link); padding: 0 0 28px 24px; }
+.chrono-fact::before { content: ''; position: absolute; top: 4px; left: -6px; width: 9px; height: 9px; border-radius: 50%; border: 1px solid var(--accent); background: var(--bg); }
+.chrono-row[data-kind="birth"] .chrono-fact::before { background: var(--accent); }
+.chrono-row:last-child .chrono-fact { border-color: transparent; padding-bottom: 0; }
+.chrono-label { font: 600 13px/1.5 var(--sans); color: var(--accent); }
+.chrono-names { font: 600 22px/1.25 var(--serif); margin: 3px 0; }
+.chrono-names button, .chrono-source { text-align: left; cursor: pointer; border: 0; background: none; padding: 3px 0; overflow-wrap: anywhere; max-width: 100%; }
+.chrono-names button:hover, .chrono-source:hover { text-decoration: underline; text-underline-offset: 3px; }
+.chrono-note { margin: 3px 0; color: var(--muted); max-width: 65ch; }
+.chrono-source { display: block; color: var(--accent); font: 14px/1.5 var(--sans); padding: 8px 0; }
+.chrono-source .src { margin: 0 7px 0 0; }
+@media (max-width: 640px) {
+  .chrono-tools select { flex: 1 1 135px; font-size: 16px; min-height: 44px; }
+  .chrono-row { display: block; position: relative; padding-left: 5px; }
+  .chrono-date { padding-left: 18px; text-align: left; }
+  .chrono-fact { padding: 4px 0 25px 17px; }
+  .chrono-fact::before { top: -16px; }
+  .chrono-names { font-size: 20px; }
+  .chrono-source { min-height: 44px; }
+}
 .family-calendar { margin-top: 22px; }
 .calendar-toolbar, .calendar-navigation, .calendar-types, .calendar-agenda-heading { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .calendar-toolbar { justify-content: space-between; gap: 12px; }

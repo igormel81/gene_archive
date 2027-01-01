@@ -283,7 +283,7 @@ def cmd_comments(args):
 
 def cmd_gedcom(args):
     from . import ged_export
-    from .build import load_site, public_data
+    from .build import PublicationMedia, load_site, public_data
     from .validate import validate
     cfg, raw = load_site(args.folder)
     errors, _ = validate(raw, Path(args.folder), cfg)
@@ -298,6 +298,7 @@ def cmd_gedcom(args):
         living = living_people(data, cfg["root_person"] or data["root_person_id"], int(cfg["privacy"].get("living_years", 100)))
     else:
         data, living = public_data(cfg, raw)
+    data = PublicationMedia(Path(args.folder), raw, data).data
     out = Path(args.out or {"archive": "family_tree.ged", "geni": "family_tree_geni.ged", "public": "family_tree_public.ged"}[profile])
     version = args.version or cfg["gedcom_version"]
     lang = cfg["content_language"] if cfg["content_language"] in ged_export.WORDS else "en"

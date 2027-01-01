@@ -6,8 +6,8 @@ authors:
     given-names: Igor
 license: AGPL-3.0-or-later
 repository-code: "https://github.com/igormel81/gene_archive"
-version: 0.10.0
-date-released: 2026-12-08
+version: 0.11.0
+date-released: 2027-01-01
 keywords:
   - genealogy
   - family history

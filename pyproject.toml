@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gene-archive"
-version = "0.10.0"
-description = "Your family's website: the tree, the documents and your ancestors' stories — every fact backed by its document. A static site generator with an online editor, GEDCOM, with six interface languages"
+version = "0.11.0"
+description = "Genealogy website generator for GEDCOM family trees, photos and records. Static publishing, event timelines, privacy controls and a self-hosted editor."
 readme = "README.md"
 license = {text = "AGPL-3.0-or-later"}
 authors = [{name = "Igor Melnikov"}]
