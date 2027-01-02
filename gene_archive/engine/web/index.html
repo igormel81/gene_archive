@@ -54,6 +54,8 @@
       <div class="tree-side-bar">
         <button class="btn branches-toggle" id="branches-toggle" type="button" aria-expanded="false" aria-controls="branches">Ветви и фамилии ▾</button>
         <button class="btn orient" id="orient" type="button"><svg class="orient-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"></path></svg><span>Горизонтально</span></button>
+        <select class="generations" id="gen-up" aria-label="Сколько поколений предков показывать"><option value="0">Предки: авто</option><option value="3">Предки: 3</option><option value="5">Предки: 5</option><option value="40">Предки: все</option></select>
+        <select class="generations" id="gen-down" aria-label="Сколько поколений потомков показывать"><option value="0">Потомки: авто</option><option value="1">Потомки: 1</option><option value="5">Потомки: 5</option><option value="40">Потомки: все</option></select>
       </div>
       <div class="branches" id="branches"></div>
     </aside>

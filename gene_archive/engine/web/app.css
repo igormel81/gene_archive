@@ -114,6 +114,8 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .tree-side .branches { flex-direction: column; flex-wrap: nowrap; gap: 4px; }
 .tree-side .branches button { border-radius: 8px; padding: 4px 10px; display: flex; justify-content: space-between; align-items: baseline; text-align: left; }
 .tree-side .orient { align-self: stretch; }
+.generations { flex: none; align-self: stretch; min-width: 0; height: 34px; padding: 0 8px 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--ink); font: 500 13px var(--sans); cursor: pointer; }
+.generations:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 #view-tree .canvas { margin-top: 6px; margin-bottom: 12px; }
 @media (max-width: 720px) {
   .place-filters { flex-wrap: nowrap; overflow-x: auto; margin-right: -16px; padding: 0 16px 7px 0; scrollbar-width: thin; }
@@ -129,7 +131,8 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
   #view-tree .tree-main { min-height: 0; }
   #view-tree .canvas { margin: 0; flex: 1; min-height: 0; border-radius: 0; border-left: 0; border-right: 0; }
   .tree-side { width: auto; position: static; max-height: none; padding: 8px 16px 4px; overflow: visible; }
-  .tree-side-bar { display: flex; gap: 8px; }
+  .tree-side-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+  .generations { flex: 1 1 40%; height: 38px; padding: 0 4px 0 12px; font-size: 14px; }
   .branches-toggle { display: inline-flex; flex: 1; justify-content: center; }
   .tree-side .orient { flex: none; align-self: auto; }
   .tree-side .branches { display: none; }

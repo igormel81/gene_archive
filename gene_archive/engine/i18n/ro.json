@@ -721,5 +721,17 @@
  "С документом": "Cu sursă",
  "Без документа": "Fără sursă",
  "Нет подходящих событий.": "Nu s-au găsit evenimente.",
- "Имя, место, год или номер документа…": "Nume, loc, an sau codul sursei…"
+ "Имя, место, год или номер документа…": "Nume, loc, an sau codul sursei…",
+ "Предки: авто": "Strămoși: auto",
+ "Предки: 3": "Strămoși: 3",
+ "Предки: 5": "Strămoși: 5",
+ "Предки: все": "Strămoși: toți",
+ "Потомки: авто": "Urmași: auto",
+ "Потомки: 1": "Urmași: 1",
+ "Потомки: 5": "Urmași: 5",
+ "Потомки: все": "Urmași: toți",
+ "Сколько поколений предков показывать": "Câte generații de strămoși să fie afișate",
+ "Сколько поколений потомков показывать": "Câte generații de urmași să fie afișate",
+ "«Предки» и «Потомки»": "„Strămoși” și „Urmași”",
+ "задают, сколько поколений рисовать вокруг человека в центре. Браузер запомнит выбор.": "stabilesc câte generații se desenează în jurul persoanei din centru. Browserul ține minte alegerea."
 }

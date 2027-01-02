@@ -181,9 +181,12 @@
 
   // ---------- tree layout (hourglass around the focus person)
   var CW = 200, CH = 86, GX = 20, GY = 64, SW = CW + GX, RH = CH + GY;
+  // сколько поколений выбрал читатель в боковой панели; 0 — авто
+  var genUp = +store('gene.treeUp') || 0, genDown = +store('gene.treeDown') || 0;
   // предков — 5 поколений; у стартового человека («Наша семья») — все известные линии до самого раннего предка
   var ANC = 5, DESC = 3, ANC_ALL = 40, ancLimit = ANC;
   var line = null, lineKey = null;   // страница фамилии: её носители; древо раскрывается вниз на все поколения
+  function ancestorLimit(focus) { return genUp || (focus === startFocus() && !line ? ANC_ALL : ANC); }
   function startFocus() { return D.start_focus && P[D.start_focus] ? D.start_focus : D.root_person_id; }
 
   function buildAnc(id, depth) {
@@ -216,7 +219,7 @@
     var unit = { id: id, depth: depth, left: sp[1] ? [sp[1]] : [], right: sp.slice(0, 1).concat(sp.slice(2)), groups: [], kids: [] };
     unit.slots = 1 + sp.length;
     // на странице фамилии видны все потомки её старшего носителя
-    if (depth < DESC || (line && depth < 12)) {
+    if (depth < (genDown || DESC) || (line && !genDown && depth < 12)) {
       var seen = {};
       unit.groups = (spouseFams[id] || []).map(function (f) {
         var other = f.partners.filter(function (x) { return x !== id; })[0] || null;
@@ -267,7 +270,7 @@
     }
 
     // ancestors: пустые места рисуются только в двух ближних поколениях, дальше ширина растёт лишь за счёт известных людей
-    ancLimit = focus === startFocus() && !line ? ANC_ALL : ANC;
+    ancLimit = ancestorLimit(focus);
     var root = buildAnc(focus, 0);
     placeAnc(root, { x: 0 });
     var fx = root.x;
@@ -515,6 +518,13 @@
     store('gene.treeHoriz', horiz ? '1' : '0');
     renderTree();
     fit(true);
+  }
+
+  function bindGenerations(id, key, now, set) {
+    var s = $(id);
+    s.value = String(now);
+    if (s.selectedIndex < 0) { s.value = '0'; set(0); }   // в браузере осталось значение, которого в списке нет
+    s.onchange = function () { set(+s.value); store(key, s.value); renderTree(); fit(true); revealCard(focusId); };
   }
 
   // ---------- pan & zoom
@@ -826,6 +836,8 @@
       if (currentView === 'tree') centerOn(focusId, null, false);
     });
     $('orient').onclick = toggleOrient;
+    bindGenerations('gen-up', 'gene.treeUp', genUp, function (n) { genUp = n; });
+    bindGenerations('gen-down', 'gene.treeDown', genDown, function (n) { genDown = n; });
     // На телефоне ветви и фамилии прячутся под кнопку и открываются поверх древа.
     $('branches-toggle').onclick = function () {
       var open = !document.querySelector('.tree-side').classList.contains('open');

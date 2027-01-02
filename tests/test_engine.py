@@ -687,6 +687,17 @@ console.log(JSON.stringify([depth(full), depth(five), count(full)]));
         # full: 8 known generations; the missing mothers are drawn as empty places only in the two nearest generations
         self.assertEqual(self.run_js(people, families, "G0", code), [8, 5, 9 + 2])
 
+    def test_reader_chooses_generations_for_anyone(self):
+        people = [{"id": f"G{i}", "sex": "M", "surname": "Long", "display_name": f"G{i}"} for i in range(9)]
+        families = [{"id": f"F{i}", "partners": [f"G{i + 1}"], "children": [f"G{i}"]} for i in range(8)]
+        code = r"""
+function depth(n) { return n.parents.length ? 1 + Math.max.apply(null, n.parents.map(depth)) : 0; }
+var genUp;
+console.log(JSON.stringify([0, 3, 40].map(function (n) { genUp = n; return ['G0', 'G1'].map(function (id) { ancLimit = ancestorLimit(id); return depth(buildAnc(id, 0)); }); })));
+"""
+        # auto: all 8 for the start person, 5 for the next one; a choice applies to both alike
+        self.assertEqual(self.run_js(people, families, "G0", code), [[8, 5], [3, 3], [8, 7]])
+
 
 @unittest.skipUnless(shutil.which("node"), "node is not installed")
 class Kinship(unittest.TestCase):

@@ -1,5 +1,10 @@
 # Changelog / История изменений
 
+## Unreleased
+
+- Two lists beside the tree set how many generations of ancestors and descendants are drawn around any person; the browser remembers the choice. «Auto» keeps the previous behaviour.
+  Рядом с древом можно выбрать, сколько поколений предков и потомков рисовать вокруг любого человека.
+
 ## 0.11.0 — 2027-01-01
 
 - [Browse the demo timeline](https://igormel81.github.io/gene_archive/#/people?mode=timeline). Filter events by decade, event type or source availability. Open a cited document or share a filtered view.
