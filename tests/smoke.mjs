@@ -27,6 +27,11 @@ const data = JSON.parse(fs.readFileSync(path.join(site, 'data.json'), 'utf8'));
 const langs = [''].concat(fs.readdirSync(site).filter((d) => ['ru', 'en', 'ro', 'uk', 'es', 'fr'].includes(d)).map((d) => d + '/'));
 const TREE_TAB = { en: 'Tree', ru: 'Древо', ro: 'Arbore', uk: 'Дерево', es: 'Árbol', fr: 'Arbre' };
 const living = data.people.filter((p) => p.living).map((p) => p.id);
+const ancestorDepth = (id) => {
+  const f = data.families.find((x) => x.children.includes(id));
+  return f ? 1 + Math.max(0, ...f.partners.map(ancestorDepth)) : 0;
+};
+const deepest = data.people.reduce((a, b) => (ancestorDepth(b.id) > ancestorDepth(a.id) ? b : a));
 const engines = (process.env.SMOKE_ENGINES || 'chromium').split(',').map((n) => ({ chromium, webkit }[n.trim()]));
 const failures = [];
 const ok = (cond, msg) => { if (!cond) failures.push(msg); return cond; };
@@ -45,6 +50,21 @@ for (const engine of engines) {
       await page.waitForFunction(() => document.querySelectorAll('#cards > *').length > 0, null, { timeout: 15000 }).catch(() => {});
       ok(await page.locator('#cards > *').count() > 5, P('the tree is not drawn'));
       const htmlLang = await page.getAttribute('html', 'lang');
+      // the reader chooses how many generations are drawn, and the browser remembers it
+      if (ancestorDepth(deepest.id) > 3) {
+        const count = () => page.locator('#cards .card[data-id]').count();
+        await page.goto(base + lang + `#/tree/${deepest.id}`);
+        await page.waitForTimeout(300);
+        const auto = await count();
+        await page.selectOption('#gen-up', '3');
+        const few = await count();
+        ok(few < auto, P(`3 generations of ancestors draw ${few} cards, auto draws ${auto}`));
+        await page.reload();
+        await page.waitForSelector('#cards .card');
+        ok(await page.locator('#gen-up').inputValue() === '3' && await count() === few, P('the chosen number of generations is forgotten'));
+        await page.selectOption('#gen-up', '0');
+        ok(await count() === auto, P('auto does not bring the ancestors back'));
+      }
       const tab = (await page.locator('.tabs [data-view=tree]').textContent() || '').trim();
       ok(tab === TREE_TAB[htmlLang], P(`tree tab says "${tab}" in a ${htmlLang} edition`));
       await page.locator('#cards .card').first().click();

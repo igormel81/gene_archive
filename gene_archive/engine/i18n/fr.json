@@ -721,5 +721,17 @@
  "С документом": "Avec source",
  "Без документа": "Sans source",
  "Нет подходящих событий.": "Aucun événement correspondant.",
- "Имя, место, год или номер документа…": "Nom, lieu, année ou identifiant de source…"
+ "Имя, место, год или номер документа…": "Nom, lieu, année ou identifiant de source…",
+ "Предки: авто": "Ancêtres : auto",
+ "Предки: 3": "Ancêtres : 3",
+ "Предки: 5": "Ancêtres : 5",
+ "Предки: все": "Ancêtres : tous",
+ "Потомки: авто": "Descendants : auto",
+ "Потомки: 1": "Descendants : 1",
+ "Потомки: 5": "Descendants : 5",
+ "Потомки: все": "Descendants : tous",
+ "Сколько поколений предков показывать": "Nombre de générations d'ancêtres à afficher",
+ "Сколько поколений потомков показывать": "Nombre de générations de descendants à afficher",
+ "«Предки» и «Потомки»": "« Ancêtres » et « Descendants »",
+ "задают, сколько поколений рисовать вокруг человека в центре. Браузер запомнит выбор.": "définissent combien de générations sont dessinées autour de la personne au centre. Le navigateur retient votre choix."
 }
